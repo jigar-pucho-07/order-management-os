@@ -55,7 +55,8 @@ pucho-order-os/   (repository root)
 ├── scripts-local/
 ├── tests/                         Contract tests (`test_os.py`)
 ├── workflows/                     One folder per Studio flow: contract, checklist and the importable JSON
-│   └── DELIVERY/                  contract.md, contract.json, CHECKLIST, importable JSON
+│   ├── DELIVERY/                  contract.md, contract.json, CHECKLIST, importable JSON
+│   └── SEED_DATA/                 contract.md, contract.json, CHECKLIST, importable JSON
 ├── .gitattributes
 ├── .gitignore
 ├── CLAUDE.md                      How to work in this repository
@@ -136,6 +137,7 @@ Every other action is a Server Action (`src/app/actions.ts`), with the role chec
 **External calls:**
 
 - Pucho AI Studio webhooks (above) — the only thing the app calls; Studio calls back `/api/data/<entity>` with `INBOUND_TOKEN`.
+- `pucho-whatsapp` (through Studio): `DELIVERY`
 - `whatsapp` (through Studio): `DELIVERY`
 - LLM calls (`llm-ai` steps) run inside Studio and are counted in `docs/estimate.md`.
 
@@ -247,6 +249,7 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 - Open in `docs/security.md`: The one shared `INBOUND_TOKEN` set (`deploy/<slug>.env`, or Settings → Inbound token): the flows the app calls receive it with every call; the others carry it written in by `build_deploy.py` (`INBOUND_TOKEN_<FLOW>` is an optional per-flow override).
 - Open in `docs/security.md`: `WEBHOOK_AUTH_OTP` wired (until then the login page offers no one-time code; codes are never logged).
 - Open in `docs/security.md`: First real deploy on CP Portal with `deploy/deploy-ready.zip` from `build_deploy.py` (Build Type Dockerfile; `deploy/UPLOAD.md`).
+- SEED_DATA: UNVERIFIED outputs — SEED_DATA: the output of a FAILED http step under Continue on Failure (the app's 4xx / 5xx report) is read defensively — UNVERIFIED until one test-panel run with a used key answers 403
 - **Not built in this version:**
   - Live Zomato and Swiggy partner APIs — the payload shape needs signed partner access (gap G1); v1 normalises the n8n's assumed shape
   - Telegram error alerts — replaced by the Activity page and the bell (R17)
@@ -258,4 +261,4 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs d7dec6f5b4b2baa304631a28d091847888a8d098ff55248403590357ecf4ddab · text ac9a1c8f676e20ee -->
+<!-- pucho-os readme: kit 5.1.2 · inputs 9df0f13ef0bcf2803b37128cd596def01fc6eb988e866fc52be29fc9fb488d1f · text 519c7b13955fcedd -->

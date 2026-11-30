@@ -1,0 +1,23 @@
+{
+  "flow": "SEED_DATA",
+  "covers": [],
+  "connections": "portable",
+  "fire_and_forget": false,
+  "allow_pieces": [
+    "http",
+    "webhook"
+  ],
+  "allow_names": [
+    "catch_webhook",
+    "return_response",
+    "send_request"
+  ],
+  "require_capabilities": [
+    "receive_SEED_DATA=webhook:trigger",
+    "respond_SEED_DATA=webhook:respond",
+    "persist_SEED_DATA_load=http:write"
+  ],
+  "unverified_outputs": [
+    "SEED_DATA: the output of a FAILED http step under Continue on Failure (the app's 4xx / 5xx report) is read defensively — UNVERIFIED until one test-panel run with a used key answers 403"
+  ]
+}

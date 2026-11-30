@@ -1,0 +1,562 @@
+{
+  "created": "1700000000000",
+  "updated": "1700000000000",
+  "name": "Pucho Order OS - SEED_DATA",
+  "description": "Pucho Order OS · SEED_DATA (kernel flow, every OS): the owner sends a seed .sql file (sql text or an https file_url) with the one-time key from Settings → Allow a seed load → POST {app_url}/api/seed (one transaction in the app) → Return the app's report with its status.",
+  "tags": [],
+  "pieces": [
+    "@puchoaistudio/tool-webhook",
+    "@puchoaistudio/tool-http"
+  ],
+  "template": {
+    "displayName": "Pucho Order OS - SEED_DATA",
+    "trigger": {
+      "name": "trigger",
+      "valid": true,
+      "displayName": "SEED_DATA — the owner sends a seed .sql file",
+      "type": "TOOL_TRIGGER",
+      "settings": {
+        "pieceName": "@puchoaistudio/tool-webhook",
+        "pieceVersion": "^2.0.4",
+        "input": {
+          "authType": "none",
+          "authFields": {}
+        },
+        "sampleData": {},
+        "propertySettings": {
+          "authType": {
+            "type": "MANUAL"
+          },
+          "authFields": {
+            "type": "MANUAL",
+            "schema": {}
+          },
+          "liveMarkdown": {
+            "type": "MANUAL"
+          },
+          "syncMarkdown": {
+            "type": "MANUAL"
+          },
+          "testMarkdown": {
+            "type": "MANUAL"
+          }
+        },
+        "triggerName": "catch_webhook"
+      },
+      "nextAction": {
+        "name": "step_constants",
+        "skip": false,
+        "type": "CODE",
+        "valid": true,
+        "settings": {
+          "input": {
+            "body": "{{trigger['body']}}"
+          },
+          "sampleData": {},
+          "sourceCode": {
+            "code": "// @ts-nocheck\nexport const code = async (inputs) => {\n  const C = {\n    \"app_url\": \"SET_IN_STUDIO_APP_URL\",\n    \"inbound_token\": \"SET_IN_STUDIO_INBOUND_TOKEN\",\n    \"flow\": \"SEED_DATA\",\n    \"max_bytes\": 10485760,\n    \"how\": \"POST {\\\"sql\\\": \\\"<the .sql file text>\\\", \\\"key\\\": \\\"<one-time key>\\\", \\\"file_name\\\": \\\"<name>.sql\\\"} — or {\\\"file_url\\\": \\\"https://…/<name>.sql\\\", \\\"key\\\": \\\"…\\\"} — to this webhook. The key: an administrator clicks \\\"Allow a seed load\\\" in the app's Settings (valid 30 minutes, one load).\"\n  };\n  // the owner's input, checked before anything is fetched or sent (the app checks all of it again)\n  const b = inputs.body && typeof inputs.body === 'object' ? inputs.body : {}; const s = (v) => (v == null ? '' : String(v));\n  const sql = typeof b.sql === 'string' ? b.sql : ''; const url = s(b.file_url).trim(); const key = s(b.key).trim();\n  let name = s(b.file_name).replace(/[\\u0000-\\u001f\\u007f]/g, '').trim().slice(0, 200);\n  if (!name && url) { try { name = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); } catch (e) { name = ''; } }\n  let href = '';   // (v5.1.2) the link as the check parsed it: the fetch uses exactly what was validated, never the raw text\n  const out = (mode, status, error) => ({ ...C, mode, status, error, sql: mode === 'sql' ? sql : '', file_url: mode === 'url' ? href : '', key: mode === 'refuse' ? '' : key, file_name: name || 'seed.sql' });\n  if (!key) return out('refuse', 400, 'no seed key — an administrator clicks \"Allow a seed load\" in Settings and gives you the key (valid 30 minutes, one load)');\n  if (!/^[A-Za-z0-9_-]{32,256}$/.test(key)) return out('refuse', 400, 'that is not a seed key — paste the whole key Settings showed (32 or more letters, digits, - and _)');\n  if (sql && url) return out('refuse', 400, 'send the file text as sql OR a link to it as file_url, not both');\n  if (!sql.trim() && !url) return out('refuse', 400, 'nothing to load — send the .sql file text as sql, or an https link to it as file_url');\n  // (fix round 1) a file_url Studio may fetch: https on 443, a public host name — never userinfo, an IP literal or a local name\n  const linkProblem = (u) => { let x; try { x = new URL(u); } catch (e) { return 'file_url is not a link'; }\n    if (x.protocol !== 'https:') return 'file_url must be an https:// link to the file';\n    if (x.username || x.password || /^[^:]+:\\/\\/[^/?#]*@/.test(u)) return 'file_url may not carry a user name or password (an @ before the host)';\n    if (x.port && x.port !== '443') return 'file_url may not name a port other than 443';\n    const h = x.hostname.toLowerCase().replace(/\\.+$/, '');   // every trailing dot (printer.local.. is printer.local)\n    if (h.startsWith('[') || h.includes(':') || /^[\\d.]+$/.test(h)) return 'file_url must name a host, not an IP address';\n    if (h === 'localhost' || /(^|\\.)(local|internal|localhost|lan|corp|intranet|home\\.arpa)$/.test(h) || !h.includes('.')) return 'file_url must name a public host (not localhost, a one-word name, .local, .internal, .localhost, .lan, .corp, .intranet or .home.arpa)';\n    href = x.href; return ''; };\n  const lp = url ? linkProblem(url) : ''; if (lp) return out('refuse', 400, lp + ' — nothing was fetched; pasting the file text as sql is the preferred way');\n  if (!/\\.sql$/i.test(name || (url ? '' : 'seed.sql'))) return out('refuse', 400, (name || 'the file') + ' is not an .sql file — a seed load takes an .sql file (give file_name: <name>.sql when the link does not end in .sql)');\n  if (sql && new TextEncoder().encode(sql).length > C.max_bytes) return out('refuse', 413, 'the file is over 10 MB — split it into files of 10 MB or less, one key each');\n  return out(url ? 'url' : 'sql', 200, '');\n};",
+            "packageJson": "{}"
+          },
+          "errorHandlingOptions": {
+            "retryOnFailure": {
+              "value": false
+            },
+            "continueOnFailure": {
+              "value": false
+            }
+          }
+        },
+        "nextAction": {
+          "name": "step_router",
+          "skip": false,
+          "type": "ROUTER",
+          "valid": true,
+          "children": [
+            {
+              "name": "step_url_fetch",
+              "skip": false,
+              "type": "PIECE",
+              "valid": true,
+              "settings": {
+                "input": {
+                  "method": "GET",
+                  "url": "{{step_constants['file_url']}}",
+                  "headers": {},
+                  "queryParams": {},
+                  "authType": "NONE",
+                  "response_is_binary": false,
+                  "timeout": 120
+                },
+                "pieceName": "@puchoaistudio/tool-http",
+                "actionName": "send_request",
+                "sampleData": {},
+                "pieceVersion": "^2.0.0",
+                "propertySettings": {
+                  "method": {
+                    "type": "MANUAL"
+                  },
+                  "url": {
+                    "type": "MANUAL"
+                  },
+                  "headers": {
+                    "type": "MANUAL",
+                    "schema": {}
+                  },
+                  "queryParams": {
+                    "type": "MANUAL",
+                    "schema": {}
+                  },
+                  "authType": {
+                    "type": "MANUAL"
+                  },
+                  "response_is_binary": {
+                    "type": "MANUAL"
+                  },
+                  "timeout": {
+                    "type": "MANUAL"
+                  }
+                },
+                "errorHandlingOptions": {
+                  "retryOnFailure": {
+                    "value": false
+                  },
+                  "continueOnFailure": {
+                    "value": true
+                  }
+                }
+              },
+              "nextAction": {
+                "name": "step_url_seed",
+                "skip": false,
+                "type": "PIECE",
+                "valid": true,
+                "settings": {
+                  "input": {
+                    "method": "POST",
+                    "url": "{{step_constants['app_url']}}/api/seed",
+                    "headers": {
+                      "Content-Type": "application/json",
+                      "Authorization": "Bearer {{step_constants['inbound_token']}}",
+                      "X-Flow": "{{step_constants['flow']}}"
+                    },
+                    "queryParams": {},
+                    "authType": "NONE",
+                    "body_type": "json",
+                    "body": {
+                      "data": {
+                        "data": {
+                          "sql": "{{step_url_fetch['body']}}",
+                          "key": "{{step_constants['key']}}",
+                          "file_name": "{{step_constants['file_name']}}"
+                        }
+                      }
+                    },
+                    "timeout": 300
+                  },
+                  "pieceName": "@puchoaistudio/tool-http",
+                  "actionName": "send_request",
+                  "sampleData": {},
+                  "pieceVersion": "^2.0.0",
+                  "propertySettings": {
+                    "method": {
+                      "type": "MANUAL"
+                    },
+                    "url": {
+                      "type": "MANUAL"
+                    },
+                    "headers": {
+                      "type": "MANUAL",
+                      "schema": {}
+                    },
+                    "queryParams": {
+                      "type": "MANUAL",
+                      "schema": {}
+                    },
+                    "authType": {
+                      "type": "MANUAL"
+                    },
+                    "body_type": {
+                      "type": "MANUAL"
+                    },
+                    "body": {
+                      "type": "MANUAL",
+                      "schema": {}
+                    },
+                    "timeout": {
+                      "type": "MANUAL"
+                    }
+                  },
+                  "errorHandlingOptions": {
+                    "retryOnFailure": {
+                      "value": false
+                    },
+                    "continueOnFailure": {
+                      "value": true
+                    }
+                  }
+                },
+                "nextAction": {
+                  "name": "step_url_report",
+                  "skip": false,
+                  "type": "CODE",
+                  "valid": true,
+                  "settings": {
+                    "input": {
+                      "res": "{{step_url_seed}}",
+                      "mode": "url",
+                      "fetched": "{{step_url_fetch}}",
+                      "file_name": "{{step_constants['file_name']}}"
+                    },
+                    "sampleData": {},
+                    "sourceCode": {
+                      "code": "// @ts-nocheck\nexport const code = async (inputs) => {\n  // the http piece's answer: {status, body} when 2xx; under Continue on Failure a failed call leaves the error, whose message carries\n  // {\"response\": {\"status\", \"body\"}} (Activepieces HttpError) — read every shape, never guess a success\n  const read = (r) => {\n    if (r && typeof r === 'object' && Number(r.status) >= 100 && 'body' in r) return { status: Number(r.status), body: r.body };\n    let t = r && typeof r === 'object' ? (r.error ?? r.message ?? r) : r; t = typeof t === 'string' ? t : JSON.stringify(t ?? '');\n    const code = (t.match(/(?:HTTP\\/?[\\d.]*\\s+|status\\W{0,3})([1-5]\\d\\d)\\b/i) || [])[1];   // an HTTP status, never a port or a byte count\n    for (const c of [t, t.slice(Math.max(0, t.indexOf('{')))]) {\n      try { const j = JSON.parse(c); const x = (j && j.response) || j;\n        if (x && typeof x === 'object' && Number(x.status) >= 100 && 'body' in x) return { status: Number(x.status), body: x.body };\n        if (x && typeof x === 'object' && 'ok' in x) return { status: code ? Number(code) : 502, body: x }; } catch (e) { /* not JSON */ }\n    }\n    return { status: code && Number(code) >= 400 ? Number(code) : 502, body: null, text: t.slice(0, 300) };\n  };\n  if (inputs.mode === 'url') {\n    const f = read(inputs.fetched);\n    if (!(f.status >= 200 && f.status < 300) || typeof f.body !== 'string' || !f.body.trim())\n      return { status: 502, body: { ok: false, error: 'could not read the file at file_url (' + (f.status >= 200 && f.status < 300 ? 'the answer was not text' : 'HTTP ' + f.status) + ') — nothing was loaded; send a direct download link to the .sql file, or its text as sql', file_name: inputs.file_name } };\n  }\n  const a = read(inputs.res);\n  if (a.body && typeof a.body === 'object') return { status: a.status, body: a.body };\n  return { status: a.status >= 400 ? a.status : 502, body: { ok: false, error: 'the app did not answer with a report' + (a.text ? ' (' + a.text + ')' : '') + ' — Settings → latest seed loads shows whether the load ran', file_name: inputs.file_name } };\n};",
+                      "packageJson": "{}"
+                    },
+                    "errorHandlingOptions": {
+                      "retryOnFailure": {
+                        "value": false
+                      },
+                      "continueOnFailure": {
+                        "value": false
+                      }
+                    }
+                  },
+                  "nextAction": {
+                    "name": "step_url_done",
+                    "skip": false,
+                    "type": "PIECE",
+                    "valid": true,
+                    "settings": {
+                      "input": {
+                        "fields": {
+                          "body": "{{step_url_report['body']}}",
+                          "status": "{{step_url_report['status']}}",
+                          "headers": {}
+                        },
+                        "respond": "stop",
+                        "responseType": "json"
+                      },
+                      "pieceName": "@puchoaistudio/tool-webhook",
+                      "actionName": "return_response",
+                      "sampleData": {},
+                      "pieceVersion": "^2.0.4",
+                      "propertySettings": {
+                        "fields": {
+                          "type": "MANUAL",
+                          "schema": {
+                            "body": {
+                              "type": "JSON",
+                              "required": true,
+                              "displayName": "JSON Body"
+                            },
+                            "status": {
+                              "type": "NUMBER",
+                              "required": false,
+                              "displayName": "Status",
+                              "defaultValue": 200
+                            },
+                            "headers": {
+                              "type": "OBJECT",
+                              "required": false,
+                              "displayName": "Headers"
+                            }
+                          }
+                        },
+                        "respond": {
+                          "type": "MANUAL"
+                        },
+                        "responseType": {
+                          "type": "MANUAL"
+                        }
+                      },
+                      "errorHandlingOptions": {
+                        "retryOnFailure": {
+                          "value": false
+                        },
+                        "continueOnFailure": {
+                          "value": false
+                        }
+                      }
+                    },
+                    "displayName": "Return the app's report (its status)"
+                  },
+                  "displayName": "Read the app's report (CODE)"
+                },
+                "displayName": "Send the file to the app (POST /api/seed, one transaction)"
+              },
+              "displayName": "Download the .sql file (file_url)"
+            },
+            {
+              "name": "step_sql_seed",
+              "skip": false,
+              "type": "PIECE",
+              "valid": true,
+              "settings": {
+                "input": {
+                  "method": "POST",
+                  "url": "{{step_constants['app_url']}}/api/seed",
+                  "headers": {
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer {{step_constants['inbound_token']}}",
+                    "X-Flow": "{{step_constants['flow']}}"
+                  },
+                  "queryParams": {},
+                  "authType": "NONE",
+                  "body_type": "json",
+                  "body": {
+                    "data": {
+                      "data": {
+                        "sql": "{{step_constants['sql']}}",
+                        "key": "{{step_constants['key']}}",
+                        "file_name": "{{step_constants['file_name']}}"
+                      }
+                    }
+                  },
+                  "timeout": 300
+                },
+                "pieceName": "@puchoaistudio/tool-http",
+                "actionName": "send_request",
+                "sampleData": {},
+                "pieceVersion": "^2.0.0",
+                "propertySettings": {
+                  "method": {
+                    "type": "MANUAL"
+                  },
+                  "url": {
+                    "type": "MANUAL"
+                  },
+                  "headers": {
+                    "type": "MANUAL",
+                    "schema": {}
+                  },
+                  "queryParams": {
+                    "type": "MANUAL",
+                    "schema": {}
+                  },
+                  "authType": {
+                    "type": "MANUAL"
+                  },
+                  "body_type": {
+                    "type": "MANUAL"
+                  },
+                  "body": {
+                    "type": "MANUAL",
+                    "schema": {}
+                  },
+                  "timeout": {
+                    "type": "MANUAL"
+                  }
+                },
+                "errorHandlingOptions": {
+                  "retryOnFailure": {
+                    "value": false
+                  },
+                  "continueOnFailure": {
+                    "value": true
+                  }
+                }
+              },
+              "nextAction": {
+                "name": "step_sql_report",
+                "skip": false,
+                "type": "CODE",
+                "valid": true,
+                "settings": {
+                  "input": {
+                    "res": "{{step_sql_seed}}",
+                    "mode": "sql",
+                    "fetched": null,
+                    "file_name": "{{step_constants['file_name']}}"
+                  },
+                  "sampleData": {},
+                  "sourceCode": {
+                    "code": "// @ts-nocheck\nexport const code = async (inputs) => {\n  // the http piece's answer: {status, body} when 2xx; under Continue on Failure a failed call leaves the error, whose message carries\n  // {\"response\": {\"status\", \"body\"}} (Activepieces HttpError) — read every shape, never guess a success\n  const read = (r) => {\n    if (r && typeof r === 'object' && Number(r.status) >= 100 && 'body' in r) return { status: Number(r.status), body: r.body };\n    let t = r && typeof r === 'object' ? (r.error ?? r.message ?? r) : r; t = typeof t === 'string' ? t : JSON.stringify(t ?? '');\n    const code = (t.match(/(?:HTTP\\/?[\\d.]*\\s+|status\\W{0,3})([1-5]\\d\\d)\\b/i) || [])[1];   // an HTTP status, never a port or a byte count\n    for (const c of [t, t.slice(Math.max(0, t.indexOf('{')))]) {\n      try { const j = JSON.parse(c); const x = (j && j.response) || j;\n        if (x && typeof x === 'object' && Number(x.status) >= 100 && 'body' in x) return { status: Number(x.status), body: x.body };\n        if (x && typeof x === 'object' && 'ok' in x) return { status: code ? Number(code) : 502, body: x }; } catch (e) { /* not JSON */ }\n    }\n    return { status: code && Number(code) >= 400 ? Number(code) : 502, body: null, text: t.slice(0, 300) };\n  };\n  if (inputs.mode === 'url') {\n    const f = read(inputs.fetched);\n    if (!(f.status >= 200 && f.status < 300) || typeof f.body !== 'string' || !f.body.trim())\n      return { status: 502, body: { ok: false, error: 'could not read the file at file_url (' + (f.status >= 200 && f.status < 300 ? 'the answer was not text' : 'HTTP ' + f.status) + ') — nothing was loaded; send a direct download link to the .sql file, or its text as sql', file_name: inputs.file_name } };\n  }\n  const a = read(inputs.res);\n  if (a.body && typeof a.body === 'object') return { status: a.status, body: a.body };\n  return { status: a.status >= 400 ? a.status : 502, body: { ok: false, error: 'the app did not answer with a report' + (a.text ? ' (' + a.text + ')' : '') + ' — Settings → latest seed loads shows whether the load ran', file_name: inputs.file_name } };\n};",
+                    "packageJson": "{}"
+                  },
+                  "errorHandlingOptions": {
+                    "retryOnFailure": {
+                      "value": false
+                    },
+                    "continueOnFailure": {
+                      "value": false
+                    }
+                  }
+                },
+                "nextAction": {
+                  "name": "step_sql_done",
+                  "skip": false,
+                  "type": "PIECE",
+                  "valid": true,
+                  "settings": {
+                    "input": {
+                      "fields": {
+                        "body": "{{step_sql_report['body']}}",
+                        "status": "{{step_sql_report['status']}}",
+                        "headers": {}
+                      },
+                      "respond": "stop",
+                      "responseType": "json"
+                    },
+                    "pieceName": "@puchoaistudio/tool-webhook",
+                    "actionName": "return_response",
+                    "sampleData": {},
+                    "pieceVersion": "^2.0.4",
+                    "propertySettings": {
+                      "fields": {
+                        "type": "MANUAL",
+                        "schema": {
+                          "body": {
+                            "type": "JSON",
+                            "required": true,
+                            "displayName": "JSON Body"
+                          },
+                          "status": {
+                            "type": "NUMBER",
+                            "required": false,
+                            "displayName": "Status",
+                            "defaultValue": 200
+                          },
+                          "headers": {
+                            "type": "OBJECT",
+                            "required": false,
+                            "displayName": "Headers"
+                          }
+                        }
+                      },
+                      "respond": {
+                        "type": "MANUAL"
+                      },
+                      "responseType": {
+                        "type": "MANUAL"
+                      }
+                    },
+                    "errorHandlingOptions": {
+                      "retryOnFailure": {
+                        "value": false
+                      },
+                      "continueOnFailure": {
+                        "value": false
+                      }
+                    }
+                  },
+                  "displayName": "Return the app's report (its status)"
+                },
+                "displayName": "Read the app's report (CODE)"
+              },
+              "displayName": "Send the file to the app (POST /api/seed, one transaction)"
+            },
+            {
+              "name": "step_refused",
+              "skip": false,
+              "type": "PIECE",
+              "valid": true,
+              "settings": {
+                "input": {
+                  "fields": {
+                    "body": {
+                      "ok": false,
+                      "error": "{{step_constants['error']}}",
+                      "how": "{{step_constants['how']}}",
+                      "file_name": "{{step_constants['file_name']}}"
+                    },
+                    "status": "{{step_constants['status']}}",
+                    "headers": {}
+                  },
+                  "respond": "stop",
+                  "responseType": "json"
+                },
+                "pieceName": "@puchoaistudio/tool-webhook",
+                "actionName": "return_response",
+                "sampleData": {},
+                "pieceVersion": "^2.0.4",
+                "propertySettings": {
+                  "fields": {
+                    "type": "MANUAL",
+                    "schema": {
+                      "body": {
+                        "type": "JSON",
+                        "required": true,
+                        "displayName": "JSON Body"
+                      },
+                      "status": {
+                        "type": "NUMBER",
+                        "required": false,
+                        "displayName": "Status",
+                        "defaultValue": 200
+                      },
+                      "headers": {
+                        "type": "OBJECT",
+                        "required": false,
+                        "displayName": "Headers"
+                      }
+                    }
+                  },
+                  "respond": {
+                    "type": "MANUAL"
+                  },
+                  "responseType": {
+                    "type": "MANUAL"
+                  }
+                },
+                "errorHandlingOptions": {
+                  "retryOnFailure": {
+                    "value": false
+                  },
+                  "continueOnFailure": {
+                    "value": false
+                  }
+                }
+              },
+              "displayName": "Return the refusal (nothing sent)"
+            }
+          ],
+          "settings": {
+            "branches": [
+              {
+                "branchName": "file_url",
+                "branchType": "CONDITION",
+                "conditions": [
+                  [
+                    {
+                      "operator": "TEXT_EXACTLY_MATCHES",
+                      "firstValue": "{{step_constants['mode']}}",
+                      "secondValue": "url",
+                      "caseSensitive": false
+                    }
+                  ]
+                ]
+              },
+              {
+                "branchName": "sql",
+                "branchType": "CONDITION",
+                "conditions": [
+                  [
+                    {
+                      "operator": "TEXT_EXACTLY_MATCHES",
+                      "firstValue": "{{step_constants['mode']}}",
+                      "secondValue": "sql",
+                      "caseSensitive": false
+                    }
+                  ]
+                ]
+              },
+              {
+                "branchName": "refused",
+                "branchType": "FALLBACK"
+              }
+            ],
+            "sampleData": {},
+            "executionType": "EXECUTE_FIRST_MATCH"
+          },
+          "displayName": "Route by input"
+        },
+        "displayName": "Constants · check the seed input"
+      }
+    },
+    "valid": true,
+    "agentIds": [],
+    "connectionIds": [],
+    "schemaVersion": "7"
+  },
+  "blogUrl": ""
+}
