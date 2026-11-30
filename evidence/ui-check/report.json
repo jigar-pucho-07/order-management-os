@@ -1,17 +1,10 @@
 {
   "os": "Pucho Order OS",
-  "status": "fail",
+  "status": "pass",
   "viewport": "desktop",
-  "passed": 573,
-  "failed": 6,
-  "failures": [
-    "pwa: icon /brand/icon.svg not served",
-    "pwa: icon /brand/icon-192.png not served",
-    "pwa: /sw.js not served",
-    "PR1: /brand/icon.svg answers HTTP 500",
-    "PR1: 1 console error(s) loading the overview: ['Failed to load resource: the server responded with a status of 500 (Internal Server Error)']",
-    "console/page errors: ['/orders: Failed to load resource: the server responded with a status of 500 (Internal Server Error)', '/kitchen: Failed to load resource: the server responded with a status of 500 (Internal Server Error)', '/delivery: Failed to load resource: the server responded with a status of 500 (Internal Server Error)', '/calls: Failed to load resource: the server responded with a status of 500 (Internal Server Error)', '/customers: Failed to load resource: the server responded with a status of 500 (Internal Server Error)']"
-  ],
+  "passed": 579,
+  "failed": 0,
+  "failures": [],
   "warnings": [],
   "theme": "light",
   "skipped": [],
