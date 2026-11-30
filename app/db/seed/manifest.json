@@ -1,0 +1,171 @@
+{
+  "entities": [
+    {
+      "name": "orders",
+      "columns": [
+        "Order_ID",
+        "Placed_At",
+        "Channel",
+        "Channel_Order_Ref",
+        "Customer_Name",
+        "Customer_Phone",
+        "Items_Summary",
+        "Total_INR",
+        "Delivery_Address",
+        "Status",
+        "Confirmed_At",
+        "Delivered_At",
+        "Delivered_By",
+        "Review_Sent",
+        "Cancel_Reason",
+        "Notes"
+      ],
+      "types": {
+        "Order_ID": "text",
+        "Placed_At": "timestamptz",
+        "Channel": "text",
+        "Channel_Order_Ref": "text",
+        "Customer_Name": "text",
+        "Customer_Phone": "text",
+        "Items_Summary": "text",
+        "Total_INR": "numeric",
+        "Delivery_Address": "text",
+        "Status": "text",
+        "Confirmed_At": "timestamptz",
+        "Delivered_At": "timestamptz",
+        "Delivered_By": "text",
+        "Review_Sent": "text",
+        "Cancel_Reason": "text",
+        "Notes": "text"
+      },
+      "unique": [
+        "Channel",
+        "Channel_Order_Ref"
+      ],
+      "formats": {
+        "Customer_Phone": "phone"
+      }
+    },
+    {
+      "name": "calls",
+      "columns": [
+        "Call_ID",
+        "Requested_At",
+        "Order_ID",
+        "Customer_Name",
+        "Customer_Phone",
+        "Language",
+        "Outcome",
+        "Completed_At",
+        "Duration_Sec",
+        "Transcript"
+      ],
+      "types": {
+        "Call_ID": "text",
+        "Requested_At": "timestamptz",
+        "Order_ID": "text",
+        "Customer_Name": "text",
+        "Customer_Phone": "text",
+        "Language": "text",
+        "Outcome": "text",
+        "Completed_At": "timestamptz",
+        "Duration_Sec": "numeric",
+        "Transcript": "text"
+      },
+      "formats": {
+        "Customer_Phone": "phone"
+      }
+    },
+    {
+      "name": "activity",
+      "columns": [
+        "Activity_ID",
+        "At",
+        "Order_ID",
+        "Event",
+        "Detail",
+        "Source",
+        "Level"
+      ],
+      "types": {
+        "Activity_ID": "text",
+        "At": "timestamptz",
+        "Order_ID": "text",
+        "Event": "text",
+        "Detail": "text",
+        "Source": "text",
+        "Level": "text"
+      }
+    },
+    {
+      "name": "tasks",
+      "columns": [
+        "Task_ID",
+        "Created_At",
+        "Title",
+        "Description",
+        "Assignee",
+        "Priority",
+        "Due_Date",
+        "Order_ID",
+        "Status"
+      ],
+      "types": {
+        "Task_ID": "text",
+        "Created_At": "timestamptz",
+        "Title": "text",
+        "Description": "text",
+        "Assignee": "text",
+        "Priority": "text",
+        "Due_Date": "date",
+        "Order_ID": "text",
+        "Status": "text"
+      }
+    },
+    {
+      "name": "team",
+      "columns": [
+        "Member_ID",
+        "Name",
+        "Role",
+        "WhatsApp",
+        "Order_Alerts",
+        "Active"
+      ],
+      "types": {
+        "Member_ID": "text",
+        "Name": "text",
+        "Role": "text",
+        "WhatsApp": "text",
+        "Order_Alerts": "text",
+        "Active": "text"
+      },
+      "formats": {
+        "WhatsApp": "phone"
+      }
+    },
+    {
+      "name": "audit_log",
+      "columns": [
+        "Audit_ID",
+        "At",
+        "Who",
+        "Flow",
+        "Action",
+        "Entity",
+        "Record_ID",
+        "Summary"
+      ],
+      "types": {
+        "Audit_ID": "text",
+        "At": "timestamptz",
+        "Who": "text",
+        "Flow": "text",
+        "Action": "text",
+        "Entity": "text",
+        "Record_ID": "text",
+        "Summary": "text"
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+Call_ID,Requested_At,Order_ID,Customer_Name,Customer_Phone,Language,Outcome,Completed_At,Duration_Sec,Transcript
+CALL-2026-0398,2026-11-30T12:42:30+05:30,ORD-2026-0412,Rohan Deshpande,+919822011245,hi-IN,Requested,,,
+CALL-2026-0397,2026-11-30T12:20:30+05:30,ORD-2026-0411,Sneha Joshi,+919890344120,hi-IN,Confirmed,2026-11-30T12:23:00+05:30,48,"AI: Namaste Sneha ji, Spice Route Kitchen se bol rahe hain. Aapka order — 1 Chicken Biryani, 1 Raita, 2 Gulab Jamun, total 459 rupaye — confirm kar dein?
+Customer: Haan, confirm hai.
+AI: Dhanyavaad! Aapka order 35 minute mein pahunch jayega."
+CALL-2026-0395,2026-11-30T10:40:30+05:30,ORD-2026-0408,Kunal Mehta,+919923455610,hi-IN,Not Confirmed,2026-11-30T10:44:00+05:30,0,Call not answered after 2 attempts.
+CALL-2026-0300,2026-09-15T09:00:00+05:30,ORD-2026-0412,Rohan Deshpande,+919822011245,hi-IN,Requested,2026-09-17T09:00:00+05:30,,
+CALL-2026-0299,2026-09-13T08:00:00+05:30,ORD-2026-0411,Sneha Joshi,+919890344120,hi-IN,Confirmed,2026-09-18T08:00:00+05:30,41,"AI: Namaste Sneha ji, Spice Route Kitchen se bol rahe hain. Aapka order — 1 Chicken Biryani, 1 Raita, 2 Gulab Jamun, total 459 rupaye — confirm kar dein?
+Customer: Haan, confirm hai.
+AI: Dhanyavaad! Aapka order 35 minute mein pahunch jayega."
+CALL-2026-0298,2026-09-11T07:00:00+05:30,ORD-2026-0408,Kunal Mehta,+919923455610,hi-IN,Not Confirmed,2026-09-21T07:00:00+05:30,0,Call not answered after 2 attempts.
+CALL-2026-0297,2026-09-09T06:00:00+05:30,ORD-2026-0412,Rohan Deshpande,+919822011245,hi-IN,Failed,2026-09-12T06:00:00+05:30,,
+CALL-2026-0296,2026-09-07T05:00:00+05:30,ORD-2026-0411,Sneha Joshi,+919890344120,hi-IN,Requested,2026-09-09T05:00:00+05:30,46,"AI: Namaste Sneha ji, Spice Route Kitchen se bol rahe hain. Aapka order — 1 Chicken Biryani, 1 Raita, 2 Gulab Jamun, total 459 rupaye — confirm kar dein?
+Customer: Haan, confirm hai.
+AI: Dhanyavaad! Aapka order 35 minute mein pahunch jayega."
+CALL-2026-0295,2026-09-05T04:00:00+05:30,ORD-2026-0408,Kunal Mehta,+919923455610,hi-IN,Confirmed,2026-09-10T04:00:00+05:30,0,Call not answered after 2 attempts.
+CALL-2026-0294,2026-09-03T03:00:00+05:30,ORD-2026-0412,Rohan Deshpande,+919822011245,hi-IN,Not Confirmed,2026-09-13T03:00:00+05:30,,
+CALL-2026-0293,2026-09-01T09:00:00+05:30,ORD-2026-0411,Sneha Joshi,+919890344120,hi-IN,Failed,2026-09-04T09:00:00+05:30,41,"AI: Namaste Sneha ji, Spice Route Kitchen se bol rahe hain. Aapka order — 1 Chicken Biryani, 1 Raita, 2 Gulab Jamun, total 459 rupaye — confirm kar dein?
+Customer: Haan, confirm hai.
+AI: Dhanyavaad! Aapka order 35 minute mein pahunch jayega."
+CALL-2026-0292,2026-08-30T08:00:00+05:30,ORD-2026-0408,Kunal Mehta,+919923455610,hi-IN,Requested,2026-09-01T08:00:00+05:30,0,Call not answered after 2 attempts.
+CALL-2026-0291,2026-08-28T07:00:00+05:30,ORD-2026-0412,Rohan Deshpande,+919822011245,hi-IN,Confirmed,2026-09-02T07:00:00+05:30,,
+CALL-2026-0290,2026-08-26T06:00:00+05:30,ORD-2026-0411,Sneha Joshi,+919890344120,hi-IN,Not Confirmed,2026-09-05T06:00:00+05:30,46,"AI: Namaste Sneha ji, Spice Route Kitchen se bol rahe hain. Aapka order — 1 Chicken Biryani, 1 Raita, 2 Gulab Jamun, total 459 rupaye — confirm kar dein?
+Customer: Haan, confirm hai.
+AI: Dhanyavaad! Aapka order 35 minute mein pahunch jayega."
+CALL-2026-0289,2026-08-24T05:00:00+05:30,ORD-2026-0408,Kunal Mehta,+919923455610,hi-IN,Failed,2026-08-27T05:00:00+05:30,0,Call not answered after 2 attempts.
+CALL-2026-0288,2026-08-22T04:00:00+05:30,ORD-2026-0412,Rohan Deshpande,+919822011245,hi-IN,Requested,2026-08-24T04:00:00+05:30,,
+CALL-2026-0287,2026-08-20T03:00:00+05:30,ORD-2026-0411,Sneha Joshi,+919890344120,hi-IN,Confirmed,2026-08-25T03:00:00+05:30,41,"AI: Namaste Sneha ji, Spice Route Kitchen se bol rahe hain. Aapka order — 1 Chicken Biryani, 1 Raita, 2 Gulab Jamun, total 459 rupaye — confirm kar dein?
+Customer: Haan, confirm hai.
+AI: Dhanyavaad! Aapka order 35 minute mein pahunch jayega."

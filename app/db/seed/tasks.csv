@@ -1,0 +1,14 @@
+Task_ID,Created_At,Title,Description,Assignee,Priority,Due_Date,Order_ID,Status
+TSK-2026-0061,2026-11-30T09:00:00+05:30,Confirm chicken stock for dinner service,Check the walk-in; order 10 kg from Pawar Poultry if below 6 kg,Ramesh Pawar,High,2026-11-30,,In Progress
+TSK-2026-0060,2026-11-29T18:30:00+05:30,Call back Kunal Mehta about the cancelled order,Missed the confirmation call twice — offer to re-place,Anjali Kulkarni,Medium,2026-11-30,ORD-2026-0408,To Do
+TSK-2026-0058,2026-11-29T11:00:00+05:30,Service the delivery bike,,Imran Shaikh,Low,2026-12-02,,Done
+TSK-2026-0300,2026-09-15T09:00:00+05:30,Confirm chicken stock for dinner service,Check the walk-in; order 10 kg from Pawar Poultry if below 6 kg,Ramesh Pawar,Medium,2026-09-17T09:00:00+05:30,,To Do
+TSK-2026-0299,2026-09-13T08:00:00+05:30,Call back Kunal Mehta about the cancelled order,Missed the confirmation call twice — offer to re-place,Anjali Kulkarni,High,2026-09-18T08:00:00+05:30,ORD-2026-0408,In Progress
+TSK-2026-0298,2026-09-11T07:00:00+05:30,Service the delivery bike,,Imran Shaikh,Low,2026-09-21T07:00:00+05:30,,Done
+TSK-2026-0297,2026-09-09T06:00:00+05:30,Confirm chicken stock for dinner service,Check the walk-in; order 10 kg from Pawar Poultry if below 6 kg,Ramesh Pawar,Low,2026-09-12T06:00:00+05:30,,To Do
+TSK-2026-0296,2026-09-07T05:00:00+05:30,Call back Kunal Mehta about the cancelled order,Missed the confirmation call twice — offer to re-place,Anjali Kulkarni,Medium,2026-09-09T05:00:00+05:30,ORD-2026-0408,In Progress
+TSK-2026-0295,2026-09-05T04:00:00+05:30,Service the delivery bike,,Imran Shaikh,High,2026-09-10T04:00:00+05:30,,Done
+TSK-2026-0294,2026-09-03T03:00:00+05:30,Confirm chicken stock for dinner service,Check the walk-in; order 10 kg from Pawar Poultry if below 6 kg,Ramesh Pawar,Low,2026-09-13T03:00:00+05:30,,To Do
+TSK-2026-0293,2026-09-01T09:00:00+05:30,Call back Kunal Mehta about the cancelled order,Missed the confirmation call twice — offer to re-place,Anjali Kulkarni,Medium,2026-09-04T09:00:00+05:30,ORD-2026-0408,In Progress
+TSK-2026-0292,2026-08-30T08:00:00+05:30,Service the delivery bike,,Imran Shaikh,Medium,2026-09-01T08:00:00+05:30,,Done
+TSK-2026-0291,2026-08-28T07:00:00+05:30,Confirm chicken stock for dinner service,Check the walk-in; order 10 kg from Pawar Poultry if below 6 kg,Ramesh Pawar,High,2026-09-02T07:00:00+05:30,,To Do

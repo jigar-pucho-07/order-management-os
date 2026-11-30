@@ -1,0 +1,12 @@
+{
+ "user_guide": {
+  "status": "built",
+  "pdf": "docs/pucho-order-os-user-guide.pdf",
+  "pages": 25
+ },
+ "credit_report": {
+  "status": "built",
+  "pdf": "docs/pucho-order-os-credit-report.pdf",
+  "pages": 4
+ }
+}

@@ -1,0 +1,390 @@
+# os.yaml — Pucho Order OS (product mode). Sources: ../Order Management System.json (n8n) + ../order_management_crm.html
+# ("THE PASS — Operations Console"). Demo business invented: Spice Route Kitchen, Baner, Pune.
+# Shape: one portal, sidebar; owner (admin) sees everything; kitchen and delivery land on their own queue.
+# Automation split (rule zero): order intake (3 channels → normalise → write → WhatsApp owner + kitchen → Sarvam call) and the
+# Sarvam call result (confirmed → kitchen / not → owner) are external-webhook pipelines built by tools/build_order_flows.py
+# (method/ai-pipeline.md custom path) — no AI step in either: every field mapping is code. The review WhatsApp on delivery is a
+# plain os.yaml action (DELIVERY.deliver). Ready, manual confirm / cancel, tasks and team are the app's own writes (direct).
+os:
+  name: Pucho Order OS
+  slug: pucho-order-os
+  mode: product
+  client: Pucho Order OS
+  one_liner: Every Website, Zomato and Swiggy order in one console — confirmed by an AI call before the kitchen cooks, and a review asked for after it is delivered.
+  tagline: Orders in, confirmed by call, cooked, delivered, reviewed — without anyone typing a message.
+  languages: [en, hi]
+  volume_per_month: 2400
+  success_metric: No order is cooked before the customer confirms it; every delivered order gets a review request
+  plan: growth
+  brand: { color: "#7C3AED", rail: light }
+  audit: true
+
+design:
+  tone: pucho
+  shell: sidebar
+
+requirements:
+  - { id: R1,  text: "Orders from the restaurant's website land in one order list automatically" }
+  - { id: R2,  text: "Zomato orders land in the same list automatically, normalised to the same fields" }
+  - { id: R3,  text: "Swiggy orders land in the same list automatically, normalised to the same fields" }
+  - { id: R4,  text: "The owner gets a WhatsApp for every new order with customer, items, total and address" }
+  - { id: R5,  text: "The kitchen gets a WhatsApp heads-up for every new order, told to wait for confirmation" }
+  - { id: R6,  text: "An AI call goes to the customer to confirm every new order" }
+  - { id: R7,  text: "A confirmed order moves to Confirmed - Preparing and the kitchen gets a Start preparing WhatsApp" }
+  - { id: R8,  text: "An unconfirmed order is marked Cancelled - Not Confirmed and the owner gets a WhatsApp" }
+  - { id: R9,  text: "The kitchen marks a prepared order Ready" }
+  - { id: R10, text: "Delivery staff mark an order Delivered from the console; the time and the person are recorded" }
+  - { id: R11, text: "On delivery the customer gets a WhatsApp asking for a review, with the review link" }
+  - { id: R12, text: "The owner sees orders today, awaiting confirmation, preparing, revenue, orders by channel, the last 7 days and what needs attention" }
+  - { id: R13, text: "Every confirmation call is listed with its outcome and transcript" }
+  - { id: R14, text: "A customer list shows each customer's orders, spend and last order" }
+  - { id: R15, text: "Tasks can be created, assigned, prioritised, dated, linked to an order and moved To Do, In Progress, Done" }
+  - { id: R16, text: "The owner keeps the team and who receives order alerts on WhatsApp" }
+  - { id: R17, text: "Every automation event and failure is visible in the console" }
+  - { id: R18, text: "The owner can confirm or cancel an order by hand when the call does not reach the customer" }
+
+roles:
+  - { key: admin,    label: Owner,    color: bg-brand-600,   desc: "Runs the outlet — sees every order, call, customer and alert", pages: ["*"], demo: { email: anjali@spiceroute.pucho.ai, password: owner12345, name: Anjali Kulkarni } }
+  - { key: kitchen,  label: Kitchen,  color: bg-amber-600,   desc: "Cooks confirmed orders and marks them ready", home: /kitchen, pages: [kitchen, tasks, settings], demo: { email: ramesh@spiceroute.pucho.ai, password: kitchen1234, name: Ramesh Pawar } }
+  - { key: delivery, label: Delivery, color: bg-emerald-600, desc: "Takes ready orders out and marks them delivered", home: /delivery, pages: [delivery, tasks, settings], demo: { email: imran@spiceroute.pucho.ai, password: delivery1234, name: Imran Shaikh } }
+
+journeys:
+  - { role: admin,    does: "Clear what needs attention this morning", lands: overview, steps: ["Overview opens on Needs attention", "Open an order stuck in Calling", "Confirm or cancel by hand"] }
+  - { role: admin,    does: "Check how a confirmation call went", lands: overview, steps: ["Calls in the sidebar", "Open the call", "Read the transcript"] }
+  - { role: kitchen,  does: "Cook the next confirmed order", lands: kitchen, steps: ["Kitchen queue opens on Preparing", "Cook the oldest order", "Mark ready"] }
+  - { role: delivery, does: "Deliver a ready order", lands: delivery, steps: ["Delivery queue opens on Ready", "Take the order out", "Mark delivered — review WhatsApp goes out"] }
+
+metrics:
+  orders_today:    { entity: orders, label: Orders today, where: "Placed_At in last 1 days", icon: ShoppingBag }
+  awaiting:        { entity: orders, label: Awaiting confirmation, where: "Status in [New, Calling]", tone: warn, icon: PhoneCall }
+  preparing:       { entity: orders, label: Preparing, where: "Status=Confirmed - Preparing", icon: ChefHat }
+  ready:           { entity: orders, label: Ready to go, where: "Status=Ready", tone: info, icon: PackageCheck }
+  revenue_today:   { entity: orders, label: Revenue today, where: "Placed_At in last 1 days and Status not in [Cancelled - Not Confirmed]", sum: Total_INR, format: money, icon: IndianRupee }
+  cancelled_7d:    { entity: orders, label: Cancelled this week, where: "Status=Cancelled - Not Confirmed and Placed_At in last 7 days", tone: bad, icon: XCircle }
+  errors_open:     { entity: activity, label: Automation errors, where: "Level=Error and At in last 7 days", tone: bad, icon: AlertTriangle }
+  tasks_open:      { entity: tasks, label: Open tasks, where: "Status not in [Done]", icon: ListTodo }
+
+entities:
+  - name: orders
+    id: { column: Order_ID, prefix: "ORD-" }
+    created: Placed_At
+    title: Customer_Name
+    subtitle: [Channel, Items_Summary]
+    contact: { phone: Customer_Phone, whatsapp: Customer_Phone }
+    status: { column: Status, values: [New, Calling, Confirmed - Preparing, Ready, Delivered, Cancelled - Not Confirmed] }
+    columns: [Order_ID, Placed_At, Channel, Channel_Order_Ref, Customer_Name, Customer_Phone, Items_Summary, Total_INR, Delivery_Address, Status, Confirmed_At, Delivered_At, Delivered_By, Review_Sent, Cancel_Reason, Notes]
+    unique_together: [[Channel, Channel_Order_Ref]]
+    transitions:
+      New: [Calling, Confirmed - Preparing, Cancelled - Not Confirmed]
+      Calling: [Confirmed - Preparing, Cancelled - Not Confirmed]
+      Confirmed - Preparing: [Ready, Cancelled - Not Confirmed]
+      Ready: [Delivered]
+    requires_on:
+      Cancelled - Not Confirmed: [Cancel_Reason]
+      Delivered: [Delivered_By]
+    fields:
+      Channel: { one_of: [Website, Zomato, Swiggy] }
+      Customer_Phone: { type: phone }
+      Total_INR: { type: number, min: 0 }
+      Review_Sent: { one_of: ["Yes", "No"] }
+      Confirmed_At: { type: datetime }
+      Delivered_At: { type: datetime }
+    seed: 24
+    examples:
+      - { Order_ID: ORD-2026-0412, Placed_At: "2026-11-30T12:42:00+05:30", Channel: Zomato, Channel_Order_Ref: "ZOM-7781203", Customer_Name: Rohan Deshpande, Customer_Phone: "+919822011245", Items_Summary: "2x Paneer Butter Masala, 4x Butter Naan, 1x Jeera Rice", Total_INR: 786, Delivery_Address: "Flat 302, Sai Heights, Baner Road, Pune 411045", Status: Calling, Review_Sent: "No" }
+      - { Order_ID: ORD-2026-0411, Placed_At: "2026-11-30T12:20:00+05:30", Channel: Website, Channel_Order_Ref: "WEB-1048", Customer_Name: Sneha Joshi, Customer_Phone: "+919890344120", Items_Summary: "1x Chicken Biryani, 1x Raita, 2x Gulab Jamun", Total_INR: 459, Delivery_Address: "B-14, Pancard Club Road, Baner, Pune 411069", Status: Confirmed - Preparing, Confirmed_At: "2026-11-30T12:23:00+05:30", Review_Sent: "No" }
+      - { Order_ID: ORD-2026-0410, Placed_At: "2026-11-30T11:55:00+05:30", Channel: Swiggy, Channel_Order_Ref: "SWG-55120931", Customer_Name: Aditya Kale, Customer_Phone: "+919765400318", Items_Summary: "1x Veg Thali, 1x Masala Chaas", Total_INR: 289, Delivery_Address: "Office 5, Baner IT Park, Pune 411045", Status: Ready, Confirmed_At: "2026-11-30T11:58:00+05:30", Review_Sent: "No" }
+      - { Order_ID: ORD-2026-0409, Placed_At: "2026-11-30T11:10:00+05:30", Channel: Zomato, Channel_Order_Ref: "ZOM-7780911", Customer_Name: Priya Nair, Customer_Phone: "+919850077231", Items_Summary: "3x Dal Khichdi, 1x Papad", Total_INR: 525, Delivery_Address: "Lane 4, Balewadi High Street, Pune 411045", Status: Delivered, Confirmed_At: "2026-11-30T11:13:00+05:30", Delivered_At: "2026-11-30T11:52:00+05:30", Delivered_By: Imran Shaikh, Review_Sent: "Yes" }
+      - { Order_ID: ORD-2026-0408, Placed_At: "2026-11-30T10:40:00+05:30", Channel: Swiggy, Channel_Order_Ref: "SWG-55119876", Customer_Name: Kunal Mehta, Customer_Phone: "+919923455610", Items_Summary: "2x Chicken Tikka Roll", Total_INR: 340, Delivery_Address: "Tower C, Aundh Road, Pune 411007", Status: Cancelled - Not Confirmed, Cancel_Reason: "Customer did not confirm on the call", Review_Sent: "No" }
+      - { Order_ID: ORD-2026-0407, Placed_At: "2026-11-30T10:15:00+05:30", Channel: Website, Channel_Order_Ref: "WEB-1047", Customer_Name: Meera Iyer, Customer_Phone: "+919881266540", Items_Summary: "1x Paneer Tikka, 2x Tandoori Roti", Total_INR: 330, Delivery_Address: "Royal Palms, Sus Road, Pune 411021", Status: New, Review_Sent: "No" }
+
+  - name: calls
+    id: { column: Call_ID, prefix: "CALL-" }
+    created: Requested_At
+    title: Customer_Name
+    subtitle: [Order_ID, Outcome]
+    status: { column: Outcome, values: [Requested, Confirmed, Not Confirmed, Failed] }
+    columns: [Call_ID, Requested_At, Order_ID, Customer_Name, Customer_Phone, Language, Outcome, Completed_At, Duration_Sec, Transcript]
+    fields:
+      Customer_Phone: { type: phone }
+      Language: { one_of: [hi-IN, en-IN, mr-IN] }
+      Duration_Sec: { type: number, min: 0, integer: true }
+      Completed_At: { type: datetime }
+    seed: 14
+    examples:
+      - { Call_ID: CALL-2026-0398, Requested_At: "2026-11-30T12:42:30+05:30", Order_ID: ORD-2026-0412, Customer_Name: Rohan Deshpande, Customer_Phone: "+919822011245", Language: hi-IN, Outcome: Requested }
+      - { Call_ID: CALL-2026-0397, Requested_At: "2026-11-30T12:20:30+05:30", Order_ID: ORD-2026-0411, Customer_Name: Sneha Joshi, Customer_Phone: "+919890344120", Language: hi-IN, Outcome: Confirmed, Completed_At: "2026-11-30T12:23:00+05:30", Duration_Sec: 48, Transcript: "AI: Namaste Sneha ji, Spice Route Kitchen se bol rahe hain. Aapka order — 1 Chicken Biryani, 1 Raita, 2 Gulab Jamun, total 459 rupaye — confirm kar dein?\nCustomer: Haan, confirm hai.\nAI: Dhanyavaad! Aapka order 35 minute mein pahunch jayega." }
+      - { Call_ID: CALL-2026-0395, Requested_At: "2026-11-30T10:40:30+05:30", Order_ID: ORD-2026-0408, Customer_Name: Kunal Mehta, Customer_Phone: "+919923455610", Language: hi-IN, Outcome: Not Confirmed, Completed_At: "2026-11-30T10:44:00+05:30", Duration_Sec: 0, Transcript: "Call not answered after 2 attempts." }
+
+  - name: activity
+    id: { column: Activity_ID, prefix: "ACT-" }
+    created: At
+    title: Event
+    subtitle: [Order_ID]
+    status: { column: Level, values: [Info, Warning, Error] }
+    columns: [Activity_ID, At, Order_ID, Event, Detail, Source, Level]
+    fields:
+      Source: { one_of: [ORDER_INTAKE, CALL_RESULT, DELIVERY, App] }
+    seed: 16
+    examples:
+      - { Activity_ID: ACT-2026-1201, At: "2026-11-30T12:42:31+05:30", Order_ID: ORD-2026-0412, Event: "New Zomato order — owner and kitchen alerted, confirmation call requested", Detail: "WhatsApp owner: sent · kitchen: sent · Sarvam bridge: 200", Source: ORDER_INTAKE, Level: Info }
+      - { Activity_ID: ACT-2026-1199, At: "2026-11-30T12:23:02+05:30", Order_ID: ORD-2026-0411, Event: "Customer confirmed — kitchen told to start preparing", Detail: "WhatsApp kitchen: sent", Source: CALL_RESULT, Level: Info }
+      - { Activity_ID: ACT-2026-1190, At: "2026-11-30T10:44:02+05:30", Order_ID: ORD-2026-0408, Event: "Customer did not confirm — order cancelled, owner alerted", Detail: "WhatsApp owner: sent", Source: CALL_RESULT, Level: Warning }
+      - { Activity_ID: ACT-2026-1185, At: "2026-11-30T09:58:12+05:30", Order_ID: ORD-2026-0401, Event: "Kitchen WhatsApp failed", Detail: "pucho-whatsapp returned an error; order still logged", Source: ORDER_INTAKE, Level: Error }
+
+  - name: tasks
+    id: { column: Task_ID, prefix: "TSK-" }
+    created: Created_At
+    title: Title
+    subtitle: [Assignee, Priority]
+    owner: Assignee
+    due: { column: Due_Date, closed: "Status=Done" }
+    status: { column: Status, values: [To Do, In Progress, Done] }
+    columns: [Task_ID, Created_At, Title, Description, Assignee, Priority, Due_Date, Order_ID, Status]
+    fields:
+      Priority: { one_of: [Low, Medium, High] }
+      Due_Date: { type: date }
+    seed: 10
+    examples:
+      - { Task_ID: TSK-2026-0061, Created_At: "2026-11-30T09:00:00+05:30", Title: "Confirm chicken stock for dinner service", Description: "Check the walk-in; order 10 kg from Pawar Poultry if below 6 kg", Assignee: Ramesh Pawar, Priority: High, Due_Date: "2026-11-30", Status: In Progress }
+      - { Task_ID: TSK-2026-0060, Created_At: "2026-11-29T18:30:00+05:30", Title: "Call back Kunal Mehta about the cancelled order", Description: "Missed the confirmation call twice — offer to re-place", Assignee: Anjali Kulkarni, Priority: Medium, Due_Date: "2026-11-30", Order_ID: ORD-2026-0408, Status: To Do }
+      - { Task_ID: TSK-2026-0058, Created_At: "2026-11-29T11:00:00+05:30", Title: "Service the delivery bike", Description: "", Assignee: Imran Shaikh, Priority: Low, Due_Date: "2026-12-02", Status: Done }
+
+  - name: team
+    id: { column: Member_ID, prefix: "TM-" }
+    title: Name
+    subtitle: [Role]
+    contact: { phone: WhatsApp, whatsapp: WhatsApp }
+    status: { column: Active, values: ["Yes", "No"] }
+    columns: [Member_ID, Name, Role, WhatsApp, Order_Alerts, Active]
+    fields:
+      Role: { one_of: [Owner, Kitchen, Delivery, Manager] }
+      WhatsApp: { type: phone }
+      Order_Alerts: { one_of: ["Yes", "No"] }
+    seed: 0
+    examples:
+      - { Member_ID: TM-2026-0001, Name: Anjali Kulkarni, Role: Owner, WhatsApp: "+919822000111", Order_Alerts: "Yes", Active: "Yes" }
+      - { Member_ID: TM-2026-0002, Name: Ramesh Pawar, Role: Kitchen, WhatsApp: "+919822000222", Order_Alerts: "Yes", Active: "Yes" }
+      - { Member_ID: TM-2026-0003, Name: Imran Shaikh, Role: Delivery, WhatsApp: "+919822000333", Order_Alerts: "No", Active: "Yes" }
+      - { Member_ID: TM-2026-0004, Name: Sagar Jadhav, Role: Delivery, WhatsApp: "+919822000444", Order_Alerts: "No", Active: "Yes" }
+
+header:
+  covers: [R12, R17]
+  search_placeholder: "Search orders, customers, phone…"
+  search:
+    - { label: Orders, entity: orders, columns: [Order_ID, Customer_Name, Customer_Phone, Channel_Order_Ref], title: Customer_Name, subtitle: [Order_ID, Status], link: /orders, page: orders }
+    - { label: Calls,  entity: calls,  columns: [Call_ID, Order_ID, Customer_Name], title: Customer_Name, subtitle: [Order_ID, Outcome], link: /calls, page: calls }
+  notifications:
+    - { metric: awaiting, title: Customer_Name, subtitle: [Order_ID, Status], date: Placed_At, link: /orders, page: orders }
+    - { metric: errors_open, title: Event, subtitle: [Order_ID], date: At, link: /activity, page: activity }
+
+flows:
+  - name: DELIVERY
+    covers: [R10, R11]
+    trigger: { tool: webhook, name: catch_webhook, auth: none }
+    constants: { review_link: "https://g.page/r/spice-route-kitchen-pune/review" }
+    writes: [orders]
+    actions:
+      - name: deliver
+        model: none
+        payload: { Order_ID: string, Customer_Name: string, Customer_Phone: string, Delivered_By: string }
+        sends: { tool: whatsapp, to: Customer_Phone, template: { name: order_review_request, variables: { "1": "{{Customer_Name}}", "2": "{{Order_ID}}", "3": "{{constants.review_link}}" } } }
+        result: { ok: boolean }
+        rules: ["Status Delivered, Delivered_At now, Review_Sent Yes — only from Ready (stage machine)", "Template order_review_request: Hi {{1}}, your order {{2}} has been delivered. We would love your feedback — please take 30 seconds to share a review: {{3}}. Thank you for ordering with us!"]
+        typical_seconds: 4
+        credits: 7
+        runs_per_month: 2160
+        effect: { patch: orders, fill: { Status: Delivered, Delivered_At: now, Review_Sent: "Yes" } }
+
+pages:
+  - id: overview
+    kind: overview
+    route: /
+    label: Overview
+    icon: LayoutDashboard
+    desc: Today's orders, what needs attention, and how the channels are doing
+    greeting: Here is how service is going.
+    roles: [admin]
+    covers: [R12]
+    quick_links: false
+    kpis: [ { metric: orders_today }, { metric: awaiting }, { metric: preparing }, { metric: revenue_today } ]
+    queues:
+      - { metric: awaiting, action: confirm, action_label: Confirm, sub: Items_Summary, link: /orders }
+      - { metric: errors_open, link: /activity }
+    charts:
+      - { id: ov-7d, type: trend, title: Orders — last 7 days, entity: orders, date: Placed_At, series: [Channel], days: 7 }
+      - { id: ov-channel, type: breakdown, title: Orders by channel, entity: orders, group: Channel, sum: Total_INR }
+    recent: { title: Recent activity, entity: activity, date: At, limit: 6, link: /activity, columns: [ { key: Event, type: text, sub: Order_ID, grow: true }, { key: Level, type: badge } ] }
+    modals:
+      - { id: confirm, kind: status, title: Confirm order by hand, direct: patch, entity: orders, covers: [R18], summary: [Customer_Name, Items_Summary, Total_INR], submit: Confirm — kitchen starts, success: "Order confirmed — it is in the kitchen queue", fields: [ { key: Status, label: Status, type: select, options: [Confirmed - Preparing], default: Confirmed - Preparing, required: true }, { key: Notes, label: Note, type: text, placeholder: "e.g. Customer confirmed on a call-back" } ] }
+
+  - id: orders
+    group: Service
+    route: /orders
+    label: Orders
+    icon: ShoppingBag
+    desc: Every order from Website, Zomato and Swiggy
+    entity: orders
+    roles: [admin]
+    covers: [R1, R2, R3, R12, R18]
+    blocks:
+      - { type: kpis, kpis: [ { metric: awaiting }, { metric: preparing }, { metric: ready }, { metric: cancelled_7d } ] }
+      - type: table
+        segments: { column: Status }
+        columns: [ { key: Order_ID, type: id }, { key: Customer_Name, header: Customer, type: text, sub: Customer_Phone }, { key: Channel, type: tag }, { key: Items_Summary, header: Items, type: truncate }, { key: Total_INR, header: Total, type: money }, { key: Status, type: badge }, { key: Placed_At, header: Placed, type: date, time: true } ]
+        search: [Order_ID, Customer_Name, Customer_Phone, Channel_Order_Ref, Items_Summary]
+        filters: [Channel]
+        period: { column: Placed_At }
+        actions: { row: [confirm, cancel] }
+        action_when: { confirm: "Status in [New, Calling]", cancel: "Status in [New, Calling, Confirmed - Preparing]" }
+        drawer: { title_column: Customer_Name, tabs: [ { label: Order, sections: [ { type: fields, columns: [Order_ID, Channel, Channel_Order_Ref, Customer_Phone, Items_Summary, Total_INR, Delivery_Address, Status, Confirmed_At, Delivered_At, Delivered_By, Review_Sent, Cancel_Reason, Notes], hide_empty: true } ] }, { label: Calls, sections: [ { type: related, entity: calls, by: Order_ID, title: Confirmation calls, columns: [Call_ID, Outcome, Duration_Sec, Requested_At] } ] }, { label: Activity, sections: [ { type: related, entity: activity, by: Order_ID, title: What happened, columns: [At, Event, Level] } ] } ] }
+        empty: { title: No orders yet, reason: "Orders arrive here automatically from your website, Zomato and Swiggy." }
+    modals:
+      - { id: confirm, kind: status, title: Confirm order by hand, direct: patch, covers: [R18], summary: [Customer_Name, Items_Summary, Total_INR], submit: Confirm — kitchen starts, success: "Order confirmed — it is in the kitchen queue", fields: [ { key: Status, label: Status, type: select, options: [Confirmed - Preparing], default: Confirmed - Preparing, required: true }, { key: Notes, label: Note, type: text, placeholder: "e.g. Customer confirmed on a call-back" } ] }
+      - { id: cancel, kind: status, title: Cancel order, direct: patch, covers: [R18], summary: [Customer_Name, Items_Summary, Total_INR], submit: Cancel order, success: "Order cancelled", fields: [ { key: Status, label: Status, type: select, options: [Cancelled - Not Confirmed], default: Cancelled - Not Confirmed, required: true }, { key: Cancel_Reason, label: Reason, type: select, options: ["Customer did not confirm on the call", "Customer asked to cancel", "Item not available", "Outside delivery area"], required: true } ] }
+
+  - id: kitchen
+    group: Service
+    route: /kitchen
+    label: Kitchen
+    icon: ChefHat
+    desc: Confirmed orders to cook, oldest first
+    entity: orders
+    roles: [admin, kitchen]
+    covers: [R9]
+    blocks:
+      - { type: kpis, kpis: [ { metric: preparing }, { metric: awaiting } ] }
+      - { type: table, label: To cook, where: "Status=Confirmed - Preparing", columns: [ { key: Order_ID, type: id }, { key: Items_Summary, header: Items, type: text, grow: true }, { key: Channel, type: tag }, { key: Confirmed_At, header: Confirmed, type: date, time: true }, { key: Status, type: badge } ], search: [Order_ID, Items_Summary], actions: { row: [mark_ready] }, views: [cards, table], card: { title: Order_ID, subtitle: [Channel], badge: Status, fields: [ { key: Items_Summary, label: Items, icon: UtensilsCrossed }, { key: Confirmed_At, label: Confirmed, icon: Clock } ], actions: [mark_ready] }, empty: { title: Nothing to cook, reason: "Orders appear here as soon as the customer confirms on the call." } }
+    modals:
+      - { id: mark_ready, kind: status, title: Mark ready, direct: patch, covers: [R9], summary: [Order_ID, Items_Summary], submit: Ready for pickup, success: "Marked ready — delivery can take it", fields: [ { key: Status, label: Status, type: select, options: [Ready], default: Ready, required: true } ] }
+
+  - id: delivery
+    group: Service
+    route: /delivery
+    label: Delivery
+    icon: Bike
+    desc: Ready orders to take out
+    entity: orders
+    roles: [admin, delivery]
+    covers: [R10, R11]
+    blocks:
+      - { type: kpis, kpis: [ { metric: ready }, { label: Delivered today, formula: "count where Status=Delivered and Delivered_At in last 1 days", icon: CheckCircle2 } ] }
+      - { type: table, label: Ready to deliver, where: "Status=Ready", columns: [ { key: Order_ID, type: id }, { key: Customer_Name, header: Customer, type: text, sub: Customer_Phone }, { key: Delivery_Address, header: Address, type: truncate }, { key: Total_INR, header: Collect, type: money }, { key: Status, type: badge } ], search: [Order_ID, Customer_Name, Delivery_Address], actions: { row: [deliver] }, views: [cards, table], card: { title: Customer_Name, subtitle: [Order_ID], badge: Status, fields: [ { key: Delivery_Address, label: Address, icon: MapPin }, { key: Customer_Phone, label: Phone, icon: Phone }, { key: Total_INR, label: Collect, icon: IndianRupee } ], actions: [deliver] }, empty: { title: Nothing ready yet, reason: "Orders appear here when the kitchen marks them ready." } }
+    modals:
+      - { id: deliver, kind: status, title: Mark delivered, flow: DELIVERY, action: deliver, covers: [R10, R11], summary: [Customer_Name, Delivery_Address], pass: [Order_ID, Customer_Name, Customer_Phone], submit: Delivered — ask for a review, pending: "Sending the review request…", success: "Delivered — review request sent on WhatsApp", fields: [ { key: Delivered_By, label: Delivered by, type: select, options_from: team.Name, required: true } ] }
+
+  - id: calls
+    group: Service
+    route: /calls
+    label: Confirmation calls
+    icon: PhoneCall
+    desc: Every AI confirmation call, its outcome and transcript
+    entity: calls
+    roles: [admin]
+    covers: [R6, R13]
+    read_only: "Calls are written by the Sarvam bridge through the CALL_RESULT flow; nobody edits a call record."
+    blocks:
+      - { type: kpis, kpis: [ { label: Calls today, formula: "count where Requested_At in last 1 days", icon: PhoneCall }, { label: Confirmed, formula: "count where Outcome=Confirmed and Requested_At in last 7 days", icon: CheckCircle2 }, { label: Not confirmed, formula: "count where Outcome in [Not Confirmed, Failed] and Requested_At in last 7 days", icon: PhoneMissed } ] }
+      - type: table
+        segments: { column: Outcome }
+        columns: [ { key: Call_ID, type: id }, { key: Customer_Name, header: Customer, type: text, sub: Customer_Phone }, { key: Order_ID, header: Order, type: text }, { key: Outcome, type: badge }, { key: Duration_Sec, header: Seconds, type: number }, { key: Requested_At, header: Called, type: date, time: true } ]
+        search: [Call_ID, Order_ID, Customer_Name, Customer_Phone]
+        drawer: { title_column: Customer_Name, sections: [ { type: fields, columns: [Order_ID, Customer_Phone, Language, Outcome, Completed_At, Duration_Sec], hide_empty: true }, { type: callout, column: Transcript, title: Call transcript, tone: neutral } ] }
+        empty: { title: No calls yet, reason: "A confirmation call is placed for every new order." }
+
+  - id: customers
+    group: Service
+    route: /customers
+    label: Customers
+    icon: Users
+    desc: Each customer's orders, spend and last order
+    entity: orders
+    roles: [admin]
+    covers: [R14]
+    read_only: "Customers are the people behind the orders; the list is built from the orders themselves."
+    blocks:
+      - type: table
+        views: [grouped, table]
+        group: { by: Customer_Name, count: orders, label: "{v}", summary: [ { label: Spend, sum: Total_INR, format: money } ] }
+        columns: [ { key: Order_ID, type: id }, { key: Customer_Phone, header: Phone, type: text }, { key: Channel, type: tag }, { key: Items_Summary, header: Items, type: truncate }, { key: Total_INR, header: Total, type: money }, { key: Status, type: badge }, { key: Placed_At, header: Placed, type: date } ]
+        search: [Customer_Name, Customer_Phone]
+        filters: [Channel]
+
+  - id: tasks
+    group: Team
+    route: /tasks
+    label: Tasks
+    icon: ListTodo
+    desc: Kitchen and delivery to-dos, with owners and due dates
+    entity: tasks
+    roles: [admin, kitchen, delivery]
+    covers: [R15]
+    blocks:
+      - type: table
+        views: [kanban, table]
+        kanban: { column: Status, stages: [To Do, In Progress, Done], title: Title, subtitle: Assignee, meta: [Due_Date, Order_ID], badge: Priority, avatar: Assignee, move: { direct: patch } }
+        columns: [ { key: Task_ID, type: id }, { key: Title, type: text, sub: Description, grow: true }, { key: Assignee, type: owner }, { key: Priority, type: tag }, { key: Due_Date, header: Due, type: due }, { key: Order_ID, header: Order, type: text }, { key: Status, type: badge } ]
+        search: [Title, Description, Assignee, Order_ID]
+        filters: [Assignee, Priority]
+        actions: { header: [new_task], row: [edit_task] }
+        empty: { title: No tasks, reason: "Add a task for the kitchen or delivery team.", action: new_task }
+    modals:
+      - { id: new_task, kind: create, title: New task, direct: insert, covers: [R15], primary: true, submit: Add task, success: "Task added", fields: [ { key: Title, label: Title, type: text, required: true, placeholder: "e.g. Confirm chicken stock for dinner service" }, { key: Description, label: Description, type: textarea, rows: 3 }, { key: Assignee, label: Assignee, type: select, options_from: team.Name, required: true }, { key: Priority, label: Priority, type: select, options: [Low, Medium, High], default: Medium, required: true }, { key: Due_Date, label: Due date, type: date }, { key: Order_ID, label: Linked order (optional), type: select, options_from: orders.Order_ID }, { key: Status, label: Status, type: select, options: [To Do, In Progress, Done], default: To Do, required: true } ] }
+      - { id: edit_task, kind: edit, title: Edit task, direct: patch, covers: [R15], summary: [Title], fields: [ { key: Assignee, label: Assignee, type: select, options_from: team.Name }, { key: Priority, label: Priority, type: select, options: [Low, Medium, High] }, { key: Due_Date, label: Due date, type: date }, { key: Status, label: Status, type: select, options: [To Do, In Progress, Done] } ] }
+
+  - id: team
+    group: Team
+    route: /team
+    label: Team & alerts
+    icon: UserCog
+    desc: Who works the outlet and who gets order alerts on WhatsApp
+    entity: team
+    roles: [admin]
+    covers: [R16]
+    blocks:
+      - type: table
+        columns: [ { key: Name, type: text, sub: Member_ID }, { key: Role, type: tag }, { key: WhatsApp, type: text }, { key: Order_Alerts, header: Order alerts, type: badge }, { key: Active, type: badge } ]
+        search: [Name, WhatsApp]
+        filters: [Role]
+        actions: { header: [add_member], row: [edit_member] }
+    modals:
+      - { id: add_member, kind: create, title: Add team member, direct: insert, covers: [R16], primary: true, submit: Add, success: "Team member added", fields: [ { key: Name, label: Name, type: text, required: true }, { key: Role, label: Role, type: select, options: [Owner, Kitchen, Delivery, Manager], required: true }, { key: WhatsApp, label: WhatsApp number, type: text, required: true, placeholder: "91XXXXXXXXXX" }, { key: Order_Alerts, label: Gets new-order alerts, type: select, options: ["Yes", "No"], default: "No", required: true }, { key: Active, label: Active, type: select, options: ["Yes", "No"], default: "Yes", required: true } ] }
+      - { id: edit_member, kind: edit, title: Edit team member, direct: patch, covers: [R16], summary: [Name], fields: [ { key: Role, label: Role, type: select, options: [Owner, Kitchen, Delivery, Manager] }, { key: WhatsApp, label: WhatsApp number, type: text }, { key: Order_Alerts, label: Gets new-order alerts, type: select, options: ["Yes", "No"] }, { key: Active, label: Active, type: select, options: ["Yes", "No"] } ] }
+
+  - id: activity
+    group: Team
+    route: /activity
+    label: Activity
+    icon: Activity
+    desc: Every automation event and failure, newest first
+    entity: activity
+    roles: [admin]
+    covers: [R17]
+    read_only: "Activity rows are written by the order, call and delivery flows; they are a log, not a to-do list."
+    blocks:
+      - type: table
+        segments: { column: Level }
+        columns: [ { key: At, type: date, time: true }, { key: Event, type: text, sub: Detail, grow: true }, { key: Order_ID, header: Order, type: text }, { key: Source, type: tag }, { key: Level, type: badge } ]
+        search: [Event, Detail, Order_ID]
+        filters: [Source]
+
+  - id: settings
+    kind: settings
+    route: /settings
+    label: Settings
+    icon: Settings
+    desc: Profile and password
+    roles: [admin, kitchen, delivery]
+
+rules_in_code:
+  - { text: "ORDER_INTAKE (custom pipeline, tools/build_order_flows.py): one webhook per channel posts into one flow; a CODE node normalises the Website / Zomato / Swiggy payload (the n8n's three Code nodes, field paths ASSUMED for Zomato and Swiggy) into the order fields; the order is written through /api/data (idempotent on Channel + Channel_Order_Ref)", covers: [R1, R2, R3] }
+  - { text: "ORDER_INTAKE: the WhatsApp texts to the owner and kitchen are fixed templates filled in CODE from the order; recipients are the team rows with Role Owner / Kitchen, Active Yes and Order_Alerts Yes", covers: [R4, R5] }
+  - { text: "ORDER_INTAKE: the Sarvam bridge is asked to call the customer (order id, name, phone, items, total, language hi-IN, callback URL); a calls row Requested is written and the order moves to Calling; every step's result is summarised into one activity row (Error when a send or the bridge failed)", covers: [R6, R17] }
+  - { text: "CALL_RESULT (custom pipeline): the bridge posts order_id + confirmed (boolean) + transcript; confirmed → order Confirmed - Preparing with Confirmed_At, call Confirmed, kitchen WhatsApp 'Start preparing'; not confirmed → order Cancelled - Not Confirmed with the reason, call Not Confirmed, owner WhatsApp; an activity row either way", covers: [R7, R8, R13, R17] }
+  - { text: "Stage machine on orders: New → Calling → Confirmed - Preparing → Ready → Delivered; cancel only before Ready; Delivered needs Delivered_By; Cancelled needs Cancel_Reason", covers: [R9, R10, R18] }
+
+not_in_v1:
+  - "Live Zomato and Swiggy partner APIs — the payload shape needs signed partner access (gap G1); v1 normalises the n8n's assumed shape"
+  - "Telegram error alerts — replaced by the Activity page and the bell (R17)"
+  - "Google Sheet order log — the OS's own database is the order register"
+  - "Menu, inventory, payments, rider tracking, multi-outlet"

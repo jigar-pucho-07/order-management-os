@@ -1,0 +1,23 @@
+[
+  {
+    "id": "USR-ADMIN",
+    "email": "anjali@spiceroute.pucho.ai",
+    "name": "Anjali Kulkarni",
+    "role": "admin",
+    "password": "owner12345"
+  },
+  {
+    "id": "USR-KITCHEN",
+    "email": "ramesh@spiceroute.pucho.ai",
+    "name": "Ramesh Pawar",
+    "role": "kitchen",
+    "password": "kitchen1234"
+  },
+  {
+    "id": "USR-DELIVERY",
+    "email": "imran@spiceroute.pucho.ai",
+    "name": "Imran Shaikh",
+    "role": "delivery",
+    "password": "delivery1234"
+  }
+]

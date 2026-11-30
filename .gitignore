@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.next/
+.env
+.env.*
+!.env.example
+evidence/**/server.log
+evidence/**/standalone/
+__pycache__/
+.DS_Store
+# deploy folder (scripts/build_deploy.py): production secrets and demo data are never committed
+deploy/*.env
+deploy/flows/
+deploy/*DEMO-ONLY*.sql
+.deploy-staging/
+.deploy-old/
+# rewritten by every `next build` / `tsc` — never committed (handover H2)
+app/next-env.d.ts
+*.tsbuildinfo
