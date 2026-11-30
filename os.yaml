@@ -69,7 +69,7 @@ entities:
     id: { column: Order_ID, prefix: "ORD-" }
     created: Placed_At
     title: Customer_Name
-    subtitle: [Channel, Items_Summary]
+    subtitle: [Channel]
     contact: { phone: Customer_Phone, whatsapp: Customer_Phone }
     status: { column: Status, values: [New, Calling, Confirmed - Preparing, Ready, Delivered, Cancelled - Not Confirmed] }
     columns: [Order_ID, Placed_At, Channel, Channel_Order_Ref, Customer_Name, Customer_Phone, Items_Summary, Total_INR, Delivery_Address, Status, Confirmed_At, Delivered_At, Delivered_By, Review_Sent, Cancel_Reason, Notes]
@@ -212,7 +212,7 @@ pages:
       - { metric: awaiting, action: confirm, action_label: Confirm, sub: Items_Summary, link: /orders }
       - { metric: errors_open, link: /activity }
     charts:
-      - { id: ov-7d, type: trend, title: Orders — last 7 days, entity: orders, date: Placed_At, series: [Channel], days: 7 }
+      - { id: ov-7d, type: trend, title: Orders by day, entity: orders, date: Placed_At, series: [Channel], days: 7 }
       - { id: ov-channel, type: breakdown, title: Orders by channel, entity: orders, group: Channel, sum: Total_INR }
     recent: { title: Recent activity, entity: activity, date: At, limit: 6, link: /activity, columns: [ { key: Event, type: text, sub: Order_ID, grow: true }, { key: Level, type: badge } ] }
     modals:

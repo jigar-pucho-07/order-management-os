@@ -82,7 +82,7 @@ export const PAGES = [
       {
         "id": "ov-7d",
         "type": "trend",
-        "title": "Orders — last 7 days",
+        "title": "Orders by day",
         "entity": "orders",
         "date": "Placed_At",
         "series": [

@@ -17,7 +17,7 @@ _Generated from os.yaml. The step-2 summary: roles and homes, journeys, entities
 ## D3 · Entities
 | entity | title | subtitle | owner | due | contact | stages |
 |---|---|---|---|---|---|---|
-| orders | Customer_Name | Channel, Items_Summary |  |  | phone=Customer_Phone, whatsapp=Customer_Phone | New → Calling → Confirmed - Preparing → Ready → Delivered → Cancelled - Not Confirmed |
+| orders | Customer_Name | Channel |  |  | phone=Customer_Phone, whatsapp=Customer_Phone | New → Calling → Confirmed - Preparing → Ready → Delivered → Cancelled - Not Confirmed |
 | calls | Customer_Name | Order_ID, Outcome |  |  |  | Requested → Confirmed → Not Confirmed → Failed |
 | activity | Event | Order_ID |  |  |  | Info → Warning → Error |
 | tasks | Title | Assignee, Priority | Assignee | Due_Date |  | To Do → In Progress → Done |
