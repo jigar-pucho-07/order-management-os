@@ -10,7 +10,7 @@ Everything that leaves the app goes through **Pucho AI Studio** workflows (2 her
 
 | Layer | What is used |
 |---|---|
-| App | Next.js App Router with server actions (`output: 'standalone'`), React, TypeScript — `next 16.4.3`, `react ^19.2.6`, `react-dom ^19.2.6`, `typescript ^5.6.0` |
+| App | Next.js App Router with server actions (`output: 'standalone'`), React, TypeScript — `next 16.4.6`, `react ^19.2.6`, `react-dom ^19.2.6`, `typescript ^5.6.0` |
 | UI | `antd ^6.3.7`, `tailwindcss ^3.4.10`, `lucide-react ^1.14.0`, `recharts ^3.8.1`, `@tanstack/react-table ^8.21.3`, `framer-motion ^12.38.0`, `gsap ^3.15.0`, `sonner ^2.0.7`, IBM Plex fonts embedded (`@fontsource`) |
 | Server | Route handlers in `src/app/api`, `pg ^8.16.0`, `zod ^4.6.6` (no ORM); one data access layer `src/lib/dal.ts` applies role scope, validation and the audit log |
 | Auth | Email + password, **argon2id** (`@node-rs/argon2 ^2.0.2`) with `AUTH_PEPPER`; opaque database sessions (SHA-256 in `sessions`); sign-in rate limit; one-time code by email/WhatsApp when `WEBHOOK_AUTH_OTP` is set |
@@ -26,6 +26,7 @@ Everything that leaves the app goes through **Pucho AI Studio** workflows (2 her
 pucho-order-os/   (repository root)
 ├── .claude/
 ├── app/                           The Next.js application
+│   ├── .ui-lock/
 │   ├── db/                        schema.sql, roles.sql, rls.sql, seed/ (demo rows)
 │   │   ├── seed/                  Demo rows as CSV + manifest
 │   │   ├── rls.sql
@@ -265,4 +266,4 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs aed0f4d8623710c0da7ad775bc61c9c8fbb773e5e76d711234830c5cd336e88a · text 98a4e4f952f66ba1 -->
+<!-- pucho-os readme: kit 5.1.2 · inputs 0063fb3bc7c59e0e5be8855749a7a638d6aa8e2604acd8916a0542d27a06f323 · text 75a8db1f459b6fc9 -->
