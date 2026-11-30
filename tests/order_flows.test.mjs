@@ -256,3 +256,23 @@ test('the unmodified flows run on flow_sim\'s own /api/data door with every samp
       assert.deepEqual(r.failures, [], `${name}/${f}: ${r.failures.join('\n')}`); assert.equal(r.responses.length, 1, `${name}/${f}`);
     }
 });
+
+// ═════════════ 4. late / duplicate callbacks (rule 6: the bug as an assertion first) ═════════════
+// CALL_RESULT acts only on an order that is New or Calling. Any later callback updates the call row (history stays true), writes a
+// Warning activity and answers ok: true, outcome "stale" — it never patches the order and never sends a WhatsApp.
+for (const [label, status, body, outcome] of [
+  ['late "not confirmed" after a manual confirm', 'Confirmed - Preparing', { order_id: 'ORD-2026-0413', confirmed: false, transcript: 'Late: not answered', duration: 0 }, 'Not Confirmed'],
+  ['duplicate "confirmed"', 'Confirmed - Preparing', { order_id: 'ORD-2026-0413', confirmed: true, transcript: 'Second callback', duration: 41 }, 'Confirmed'],
+  ['late "confirmed" on a Ready order', 'Ready', { order_id: 'ORD-2026-0413', confirmed: true }, 'Confirmed'],
+]) {
+  test(`CALL_RESULT ignores a ${label} — order untouched, nothing sent, call row updated, Warning, outcome stale`, async () => {
+    const w = world({ orders: [{ ...ORDER, Status: status, Confirmed_At: '2026-11-30T07:00:00.000Z' }], calls: [{ ...CALL }] });
+    const { res } = await run(RESULT, body, w);
+    assert.equal(w.db.orders[0].Status, status); assert.equal(w.db.orders[0].Cancel_Reason, undefined);
+    assert.equal(w.sent.length, 0);
+    assert.equal(w.db.calls[0].Outcome, outcome);
+    if (body.transcript) assert.equal(w.db.calls[0].Transcript, body.transcript);
+    assert.deepEqual(w.db.activity.map((a) => [a.Level, a.Event, a.Order_ID]), [['Warning', `Late call result ignored — order already ${status}`, 'ORD-2026-0413']]);
+    assert.deepEqual([res.ok, res.outcome], [true, 'stale']);
+  });
+}

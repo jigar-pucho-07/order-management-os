@@ -139,13 +139,23 @@ export function toConfirmed(v) {
   return null;
 }
 
-/** CALL_RESULT input check: {order_id (OUR Order_ID), confirmed, transcript?, duration?} → the writes, or valid false + error. */
-export function callResult(body, team, nowIso = new Date().toISOString()) {
+/** The order stages a call result may still move: only an order waiting on its confirmation call. */
+export const CALLABLE = ['New', 'Calling'];
+
+/** CALL_RESULT input check: {order_id (OUR Order_ID), confirmed, transcript?, duration?} → the writes, or valid false + error.
+ *  `orders` (GET /api/data/orders rows) decides staleness: an order found in any stage but New / Calling is `input: 'stale'` — a
+ *  late or duplicate callback that must not patch the order or send anything. An order not found stays 'valid' (the patch 404s). */
+export function callResult(body, team, nowIso = new Date().toISOString(), orders = []) {
   const b = obj(body); const orderId = str(b.order_id || b.Order_ID); const confirmed = toConfirmed(b.confirmed);
   const error = !orderId ? 'order_id is required' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'order_id is not an order id'
     : confirmed === null ? 'confirmed must be true or false' : '';
   const dur = Number(b.duration ?? b.duration_sec ?? b.Duration_Sec);
-  return { valid: !error, error, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',
+  const current = (Array.isArray(orders) ? orders : []).map(obj).find((o) => str(o.Order_ID) === orderId);
+  const currentStatus = current ? str(current.Status) : '';
+  const stale = !error && !!current && !CALLABLE.includes(currentStatus);
+  return { valid: !error, error, input: error ? 'invalid' : stale ? 'stale' : 'valid', current_status: currentStatus,
+    stale_event: `Late call result ignored — order already ${currentStatus}`,
+    stale_detail: `The bridge reported confirmed: ${confirmed} for ${orderId}, but the order is ${currentStatus} — order not changed, nothing sent; call row updated.`, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',
     Status: confirmed ? 'Confirmed - Preparing' : 'Cancelled - Not Confirmed', Confirmed_At: confirmed ? nowIso : '', Cancel_Reason: confirmed ? '' : CANCEL_REASON,
     Transcript: str(b.transcript).slice(0, 20000), Duration_Sec: Number.isFinite(dur) && dur >= 0 ? Math.round(dur) : '', Completed_At: nowIso,
     kitchen_to: recipient(team, 'Kitchen').to, owner_to: recipient(team, 'Owner').to,

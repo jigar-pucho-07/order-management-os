@@ -135,13 +135,20 @@ def call_result():
     t = webhook_trigger("Sarvam bridge posts the call result {order_id, confirmed, transcript?, duration?}")
     consts = constants(K, {**COMMON_CONSTS, "flow": "CALL_RESULT"}, "Constants — app URL, token, WhatsApp account")
     team = read("step_team_read", "team", "Read the team (who gets order alerts)")
+    orders = read("step_order_read", "orders", "Read the orders (is this order still waiting on its call?)")
     check = lib_node("step_check", """
-export const code = async (inputs) => {
-  const r = callResult(inputs.body, rowsOf(inputs.team));
-  return { ...r, input: r.valid ? 'valid' : 'invalid' };
-};""", {"body": "{{trigger['body']}}", "team": "{{step_team_read}}"}, "Check the call result: order_id, confirmed true/false, transcript, duration (CODE)")
+export const code = async (inputs) => callResult(inputs.body, rowsOf(inputs.team), new Date().toISOString(), rowsOf(inputs.orders));""",
+        {"body": "{{trigger['body']}}", "team": "{{step_team_read}}", "orders": "{{step_order_read}}"},
+        "Check the call result: order_id, confirmed true/false, transcript, duration; stale when the order is past New / Calling (CODE)")
     bad = respond("step_invalid_done", {"ok": False, "error": H("error"), "order_id": H("order_id")}, "Return 400: invalid call result (nothing written)", status=400)
-    r1 = router("step_router", "Valid call result?", [("invalid body", TEXT_IS(H("input"), "invalid"), bad), ("valid", None, None)])
+    stale_call = patch("step_call_stale", "calls", "Call_ID", H("Call_ID"), {"Outcome": H("outcome"), "Completed_At": H("Completed_At"), "Duration_Sec": H("Duration_Sec"),
+                       "Transcript": H("Transcript")}, "Call result on the call row only (history stays true): Outcome, Transcript, Duration_Sec, Completed_At")
+    stale_act = insert("step_stale_activity", "activity", {"Activity_ID": "", "At": H("Completed_At"), "Order_ID": H("order_id"), "Event": H("stale_event"),
+                       "Detail": H("stale_detail"), "Source": "CALL_RESULT", "Level": "Warning"}, "Log the ignored late callback (activity, Level Warning)")
+    stale_done = respond("step_stale_done", {"ok": True, "outcome": "stale", "order_id": H("order_id"), "Status": H("current_status"), "Call_ID": H("Call_ID"),
+                         "call_outcome": H("outcome")}, "Return: late callback ignored (order not changed, nothing sent)")
+    r1 = router("step_router", "Valid, late or invalid call result?", [("invalid body", TEXT_IS(H("input"), "invalid"), bad),
+                ("stale (order past New / Calling)", TEXT_IS(H("input"), "stale"), chain(stale_call, stale_act, stale_done)), ("valid", None, None)])
     order = patch("step_order_result", "orders", "Order_ID", H("order_id"), {"Status": H("Status"), "Confirmed_At": H("Confirmed_At"), "Cancel_Reason": H("Cancel_Reason")},
                   "Order → Confirmed - Preparing (+ Confirmed_At) or Cancelled - Not Confirmed (+ Cancel_Reason)")
     def branch(tag, confirmed):
@@ -175,7 +182,7 @@ export const code = async (inputs) => callResultActivity({{ confirmed: {'true' i
         ("confirmed", [patched, TEXT_IS(H("outcome"), "Confirmed")], branch("confirmed", True)),
         ("not confirmed", [patched, TEXT_IS(H("outcome"), "Not Confirmed")], branch("cancelled", False)),
         ("order not updated", None, chain(un_act, un_done))])
-    chain(t, consts, team, check, r1)
+    chain(t, consts, team, orders, check, r1)
     r1["nextAction"] = chain(order, r2)
     return flow("CALL_RESULT", "Sarvam call result: check (code) → order Confirmed - Preparing / Cancelled - Not Confirmed → call row → WhatsApp kitchen / owner → "
                 "activity row. Invalid body → 400, nothing written. No AI step. Built by tools/build_order_flows.py.", t, ["webhook", "http", "pucho-whatsapp"])
@@ -189,7 +196,8 @@ UNVERIFIED = {
                      "trigger['queryParams'] as the path of ?channel= on catch_webhook"],
     "CALL_RESULT": ["the Sarvam bridge callback body: order_id, confirmed (boolean or 'true'/'yes'), transcript, duration (seconds) — duration / transcript keys ASSUMED",
                     "pucho-whatsapp send_text_message output on success and on failure (continue-on-failure)",
-                    "the http piece's output when a PATCH fails under continue-on-failure (a failed order patch routes to 'order not updated')"],
+                    "the http piece's output when a PATCH fails under continue-on-failure (a failed order patch routes to 'order not updated')",
+                    "GET /api/data/orders answers the whole table (the door has no filter): the staleness check reads every order — fine at today's volume, a filtered read is an app change"],
 }
 CAPS = {
     "ORDER_INTAKE": ["receive_order=webhook:trigger", "read_team=step_team_read:http:read", "normalise=step_prepare:code:transform",
@@ -198,7 +206,8 @@ CAPS = {
                      "alert_owner=step_owner_whatsapp:pucho-whatsapp:write", "alert_kitchen=step_kitchen_whatsapp:pucho-whatsapp:write",
                      "request_call=step_bridge_call:http:write", "summarise=step_outcome:code:transform", "log_call=step_call_insert:http:write",
                      "order_calling=step_order_calling:http:write", "log_activity=step_activity_insert:http:write", "answer_done=step_done:webhook:respond"],
-    "CALL_RESULT": ["receive_result=webhook:trigger", "read_team=step_team_read:http:read", "check=step_check:code:transform", "route_valid=step_router:router:route",
+    "CALL_RESULT": ["receive_result=webhook:trigger", "read_team=step_team_read:http:read", "read_orders=step_order_read:http:read",
+                    "call_stale=step_call_stale:http:write", "log_stale=step_stale_activity:http:write", "answer_stale=step_stale_done:webhook:respond", "check=step_check:code:transform", "route_valid=step_router:router:route",
                     "answer_invalid=step_invalid_done:webhook:respond", "order_result=step_order_result:http:write", "route_result=step_result_router:router:route",
                     "call_confirmed=step_call_confirmed:http:write", "kitchen_start=step_confirmed_whatsapp:pucho-whatsapp:write",
                     "log_confirmed=step_confirmed_activity:http:write", "answer_confirmed=step_confirmed_done:webhook:respond",
@@ -279,7 +288,9 @@ def checklist(name):
 ## Behaviour to expect
 - No order_id, or `confirmed` neither true nor false → 400 `{ok: false, error}`; nothing is written or sent (a malformed callback never cancels an order).
 - The order is updated first; only when the app accepted the move is the kitchen (confirmed) or owner (not confirmed) told. An unknown Order_ID or a stage the order cannot move from (e.g. already Ready) → 422, an Error activity row, nothing sent.
-- A not-confirmed result cancels an order the owner already confirmed by hand (the stage machine allows Confirmed → Cancelled) — the bridge should not call back late.
+- Only an order that is **New** or **Calling** is acted on. A late or duplicate callback (the order is already Confirmed - Preparing, Ready,
+  Delivered or Cancelled — e.g. the owner confirmed by hand) does not touch the order and sends nothing: the call row gets the outcome +
+  transcript, an activity row says "Late call result ignored — order already <Status>" (Level Warning), and the answer is `{ok: true, outcome: "stale"}`.
 
 ## Test payloads (POST to the webhook URL + `/sync`, JSON)
 """

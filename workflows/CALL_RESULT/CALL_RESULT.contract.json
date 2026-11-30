@@ -22,6 +22,10 @@
   "require_capabilities": [
     "receive_result=webhook:trigger",
     "read_team=step_team_read:http:read",
+    "read_orders=step_order_read:http:read",
+    "call_stale=step_call_stale:http:write",
+    "log_stale=step_stale_activity:http:write",
+    "answer_stale=step_stale_done:webhook:respond",
     "check=step_check:code:transform",
     "route_valid=step_router:router:route",
     "answer_invalid=step_invalid_done:webhook:respond",
@@ -41,7 +45,8 @@
   "unverified_outputs": [
     "the Sarvam bridge callback body: order_id, confirmed (boolean or 'true'/'yes'), transcript, duration (seconds) — duration / transcript keys ASSUMED",
     "pucho-whatsapp send_text_message output on success and on failure (continue-on-failure)",
-    "the http piece's output when a PATCH fails under continue-on-failure (a failed order patch routes to 'order not updated')"
+    "the http piece's output when a PATCH fails under continue-on-failure (a failed order patch routes to 'order not updated')",
+    "GET /api/data/orders answers the whole table (the door has no filter): the staleness check reads every order — fine at today's volume, a filtered read is an app change"
   ],
   "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability)."
 }

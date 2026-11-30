@@ -21,7 +21,9 @@
 ## Behaviour to expect
 - No order_id, or `confirmed` neither true nor false → 400 `{ok: false, error}`; nothing is written or sent (a malformed callback never cancels an order).
 - The order is updated first; only when the app accepted the move is the kitchen (confirmed) or owner (not confirmed) told. An unknown Order_ID or a stage the order cannot move from (e.g. already Ready) → 422, an Error activity row, nothing sent.
-- A not-confirmed result cancels an order the owner already confirmed by hand (the stage machine allows Confirmed → Cancelled) — the bridge should not call back late.
+- Only an order that is **New** or **Calling** is acted on. A late or duplicate callback (the order is already Confirmed - Preparing, Ready,
+  Delivered or Cancelled — e.g. the owner confirmed by hand) does not touch the order and sends nothing: the call row gets the outcome +
+  transcript, an activity row says "Late call result ignored — order already <Status>" (Level Warning), and the answer is `{ok: true, outcome: "stale"}`.
 
 ## Test payloads (POST to the webhook URL + `/sync`, JSON)
 ### confirmed
@@ -60,3 +62,4 @@
 - the Sarvam bridge callback body: order_id, confirmed (boolean or 'true'/'yes'), transcript, duration (seconds) — duration / transcript keys ASSUMED
 - pucho-whatsapp send_text_message output on success and on failure (continue-on-failure)
 - the http piece's output when a PATCH fails under continue-on-failure (a failed order patch routes to 'order not updated')
+- GET /api/data/orders answers the whole table (the door has no filter): the staleness check reads every order — fine at today's volume, a filtered read is an app change
