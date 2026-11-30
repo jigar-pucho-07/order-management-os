@@ -2,15 +2,22 @@
   "root": "C:\\Users\\ehsuser\\Desktop\\pucho claude projects\\nov_2026\\Order Management OS\\pucho-order-os",
   "stage": "demo",
   "tier": "v4",
-  "files_scanned": 134,
+  "files_scanned": 153,
   "flows_scanned": 4,
   "counts": {
     "Critical": 0,
     "High": 0,
-    "Medium": 0,
+    "Medium": 1,
     "Low": 4
   },
   "findings": [
+    {
+      "id": "F5",
+      "severity": "Medium",
+      "where": "app\\src\\module\\export\\print.js:55",
+      "what": "innerHTML assignment in kernel code",
+      "fix": "Render text, not HTML; sanitise (DOMPurify) and record the review in Decision.md if HTML is unavoidable."
+    },
     {
       "id": "W1",
       "severity": "Low",
