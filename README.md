@@ -266,4 +266,4 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs 0063fb3bc7c59e0e5be8855749a7a638d6aa8e2604acd8916a0542d27a06f323 · text 75a8db1f459b6fc9 -->
+<!-- pucho-os readme: kit 5.1.2 · inputs 7d2691db6769a1983d30557441020587bd887e706290cc883a6933a7debfaaeb · text 75a8db1f459b6fc9 -->
