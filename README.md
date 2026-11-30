@@ -24,6 +24,7 @@ Everything that leaves the app goes through **Pucho AI Studio** workflows (2 her
 
 ```
 pucho-order-os/   (repository root)
+├── .claude/
 ├── app/                           The Next.js application
 │   ├── db/                        schema.sql, roles.sql, rls.sql, seed/ (demo rows)
 │   │   ├── seed/                  Demo rows as CSV + manifest
@@ -60,7 +61,8 @@ pucho-order-os/   (repository root)
 ├── CLAUDE.md                      How to work in this repository
 ├── os.yaml                        Source of truth: roles, entities, flows, pages. Config and schema are generated from it
 ├── README.md                      This file (generated; see the notes block at the end)
-└── volumes.yaml
+├── volumes.yaml
+└── WORKLOG.md
 ```
 
 Left out of git on purpose: every `.env`, `deploy/` (it holds the upload bundle with fresh secrets), `node_modules`, `.next`.
@@ -256,4 +258,4 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs 136f5f2d4808416d24864a1c0e027b09a4a72e1df088ff65816c189634719292 · text 84a4109ef0f23e97 -->
+<!-- pucho-os readme: kit 5.1.2 · inputs 7689c9bf3b092ea5db7b81c8796629a5da5735f7a27a1efc8cb4c2f2e2e5b867 · text ac9a1c8f676e20ee -->
