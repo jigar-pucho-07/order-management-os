@@ -24,7 +24,8 @@ import Drawer from './blocks/Drawer';
 import { Callout } from '../components/ui/primitives';
 import ExportMenu from './export/ExportMenu';
 import { useEntity, useEntities } from '../hooks/useEntity';
-import { downloadCSV } from '../utils/api';
+import { pageCsv, saveCsv } from './export/csv';
+import { exportTables } from './export/registry';
 import { CUSTOM } from '../custom';
 import { useT } from '../i18n';
 import { DOCUMENTS } from '../config/os.config';
@@ -107,7 +108,7 @@ export default function Page({ config }) {
       {(config.entity || headerActions.length > 0) && (
         <motion.div variants={containerVariants} initial="initial" animate="animate" className="flex items-center justify-end gap-3 flex-wrap">
           <motion.div variants={itemVariants} className="flex gap-2 ml-auto" data-os-page-actions>
-            {(config.entity || config.blocks?.length > 0) && config.export !== false && <ExportMenu pageId={config.id} label={config.label} kpi={kpi} disabled={busy} onCsv={config.entity ? () => { downloadCSV(rows, config.entity); toast.success(t('Export completed')); } : undefined} />}
+            {(config.entity || config.blocks?.length > 0) && config.export !== false && <ExportMenu pageId={config.id} label={config.label} kpi={kpi} disabled={busy} onCsv={config.entity ? () => { const snaps = exportTables(); if (!snaps.length) { toast.error(t('Nothing to export')); return; } saveCsv(pageCsv(snaps, t), config.id || config.entity); toast.success(t('Export completed')); } : undefined} />}
             {/* One primary per header (UX laws, method/design-direction.md § UX laws: Von Restorff, Fitts) — the action marked `primary`, else the first; it sits last, nearest the pointer's usual path */}
             {headerActions.map((m, i) => ({ m, main: i === mainAction })).sort((a, b) => a.main - b.main).map(({ m, main }) => <Button key={m.id} data-os-action={m.id} data-os-doc={m.kind === 'document' ? '' : undefined} type={main ? 'primary' : 'default'} icon={<Plus className="w-4 h-4" />} onClick={() => openModal(m, null)}>{t(m.title)}</Button>)}
           </motion.div>

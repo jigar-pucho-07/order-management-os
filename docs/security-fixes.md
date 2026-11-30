@@ -50,3 +50,29 @@ Commits: `1fb080e` (custom flows), `8426892` + `18122ee` (kit re-scaffold / buil
 
 ## Gates after the fixes (2026-11-30)
 `npm run build` exit 0 (Next 16.4.3 advisory warning) · `npm run check` 7 passed, 0 failed · `npm run check:db` 8 passed, 0 failed (A2–A4 HTTP part not run: no `CHECK_BASE_URL`) · `ui_check` desktop 580/0, mobile 539/0 (11/11 pages) · `node --test tests/` 41/41 (order_flows 37, security_config 4) · `validate_flow --contract` PASS ×4 (1 rule-zero warning each, pre-existing) · `flow_sim workflows --fakes` 4 runs, 0 failures (custom flows covered by the node tests) · `complexity` 0 breaches (ORDER_INTAKE 14, CALL_RESULT 14) · `security_scan --stage demo` 0 C · 0 H · 0 M · 4 L (W1 pattern on every trigger).
+
+# Security fixes — round 2 · 2026-11-30 · stage demo (report: `docs/security-audit.md` round 2)
+
+Fixed here: SA-20, SA-22, SA-24, SA-26. Every fix has a test that failed before it and passes after (RED → GREEN, below).
+Unchanged, as reported: SA-03, SA-05, SA-07, SA-08, SA-09, SA-11, SA-21, SA-23, SA-25 and every Low marked KERNEL. No kernel server
+code (`app/src/lib/**`, `app/src/app/**`) was touched.
+
+| ID | Disposition | What changed | Test (RED → GREEN) |
+|---|---|---|---|
+| SA-20 | **FIXED** | `order-flow-lib.js callResult` fails closed: an Order_ID the orders read did not return (unknown, or the read errored / timed out → no rows) is `input: 'unknown'`; the verified token binds only to a FOUND order whose Channel / Channel_Order_Ref match. `build_order_flows.py`: new router branch `step_unknown_activity` (Error activity, call row and order untouched) → `step_unknown_done` (404 `{ok:false, error:"unknown order"}`). No patch, no send. Longest path still 14; validate_flow --contract PASS; complexity 0 breaches. | `tests/order_flows.test.mjs` § 6 (3 tests: lib, read fails 504, Order_ID not in table): `pass 37 · fail 3` → `pass 44 · fail 0` (the old lib test now passes the order rows it needs). |
+| SA-22 | **FIXED** | New `module/export/csv.js`: `csvCell` prefixes `'` to any cell starting with `= + - @` tab or CR (OWASP); `tableCsv` / `pageCsv` write the report columns (`reportColumns`: the block's columns + the PDF's detail columns) for the table's FILTERED rows (`exportTables()`), never the whole entity. Page "Download CSV" and TableBlock "Export selected" both use it; `utils/api.js toCSV` neutralises too. | `tests/export_csv.test.mjs` (3 SA-22 tests) + `tests/ui_export.spec.py` (CSV rows = filtered count, no off-page columns, no formula-leading cell). |
+| SA-24 | **FIXED** | `insights.js`: `allowedColumns(cols)` — an insight reads/prints only report-table columns (category, status, created, id, title). Kitchen "Oldest open item" now names the Order_ID only, never Customer_Name. | `tests/export_csv.test.mjs` (2 SA-24 tests, driven by the real Kitchen page config) + `ui_export.spec.py` /kitchen PDF check. |
+| SA-26 | **FIXED** | New `utils/recentSearch.js`: recent picks under `<slug>_recent_<user id>` (nothing stored without a user); `clearRecentSearches()` removes every user's list and the old shared key. Called in `AuthContext.logout` (client sign-out) and on `LoginPage` mount (covers a session the server ended). | `tests/recent_search.test.mjs`: `pass 0 · fail 2` → `pass 2 · fail 0`. |
+
+RED → GREEN for `tests/export_csv.test.mjs`: `pass 0 · fail 5` → `pass 5 · fail 0`.
+
+**Kernel note for the skill owner:** `HeaderTools.jsx`, `AuthContext.jsx`, `LoginPage.jsx`, `Page.jsx`, `TableBlock.jsx`, `utils/api.js` are
+listed in `docs/.generated.json` — these round-2 fixes are hand edits to generated files; carry them into the kit's `templates/app`
+(with `module/export/csv.js`, `utils/recentSearch.js`, the `insights.js` change) or a re-scaffold will refuse / undo them.
+`tests/support/app-src-hooks.mjs` is a test-only node resolve hook (extensionless imports; stubs for two .jsx modules).
+
+## Gates after the round-2 fixes (2026-11-30)
+`python tools/build_order_flows.py` — both flows validate_flow --contract PASS, mutations caught · `validate_flow CALL_RESULT --contract` PASS (0 errors, 1 warning: rule zero) ·
+`complexity.py workflows` 0 breaches (CALL_RESULT longest path 14) · `node --test tests/` pass 51, fail 0 · `npm run build` exit 0 · `npm run check` 7 passed, 0 failed ·
+`ui_check` desktop 579/0, mobile 538/0, dark 577/0 (11/11 pages) · `ui_export.spec.py` 0 failed · `ui_filters.spec.py` ALL PASSED ·
+`security_scan --stage demo` C0 H0 M1 L4 (unchanged: F5 print.js, W1 webhook URL-as-secret).

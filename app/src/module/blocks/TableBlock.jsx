@@ -30,6 +30,7 @@ import { labelOf } from '../../utils/labels';
 import { Tooltip } from 'antd';
 import { startOfDay, subDays, startOfMonth } from 'date-fns';
 import { useExportTable } from '../export/registry';
+import { tableCsv, saveCsv } from '../export/csv';
 
 const ROW_ICONS = { edit: Pencil, status: ArrowRightLeft, custom: MoreHorizontal, document: FileText };
 
@@ -60,7 +61,8 @@ export default function TableBlock({ block, page, rows, loading, data, openModal
     for (const [k, v] of Object.entries(active)) if (v?.length && !v.includes(r[k])) return false;
     return true;
   }), [segRows, q, searchKeys, active]);
-  useExportTable({ label: block.label ?? page.label, ent, rows: filtered, columns: block.columns, filters: block.filters, search: block.search, group: block.group, q, segments, segCol, active, period, extraWhere }); // Print / Download PDF read what is on screen, all filtered rows
+  const exportSnap = { label: block.label ?? page.label, ent, rows: filtered, columns: block.columns, filters: block.filters, search: block.search, group: block.group, q, segments, segCol, active, period, extraWhere };
+  useExportTable(exportSnap); // Print / Download PDF read what is on screen, all filtered rows
   const toggleSegment = (v) => setSegments((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]));
   const [drawerRow, setDrawerRow] = useState(null);
   const views = block.views ?? [block.view ?? (block.group ? 'grouped' : 'table')];
@@ -89,7 +91,7 @@ export default function TableBlock({ block, page, rows, loading, data, openModal
   const idc = ent?.id?.column; const rowId = (r) => r[idc];
   const selectedRows = useMemo(() => filtered.filter((r) => selectedIds.has(rowId(r))), [filtered, selectedIds]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setSelectedIds(new Set()); }, [segments, period, q, active, view]);
-  const exportSelected = () => { const cols = ent.columns; const csv = [cols.join(','), ...selectedRows.map((r) => cols.map((c) => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${entity}-selected.csv`; a.click(); };
+  const exportSelected = () => saveCsv(tableCsv(exportSnap, selectedRows, t), `${entity}-selected`);   // SA-22: the table's report columns only, formulas neutralised
   // Empty states say why and offer the next step (M6): `empty: { title, reason, action }` or plain text.
   const emptySpec = typeof block.empty === 'object' ? block.empty : { reason: block.empty };
   const filtering = !!q || segments.length > 0 || period !== 'all' || Object.values(active).some((v) => v?.length) || !!extraWhere;

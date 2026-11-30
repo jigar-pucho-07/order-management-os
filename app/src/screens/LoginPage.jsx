@@ -1,6 +1,7 @@
 'use client';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { clearRecentSearches } from '../utils/recentSearch';
 import { useNavigate } from '../lib/router';
 import Input from '../components/ui/Input';
 import { Select } from 'antd';
@@ -98,6 +99,7 @@ export default function LoginPage({ otpAvailable = false }) {
   // deliver is never offered (audit S6). AUTH.otp is the OS-level switch from os.yaml; both must hold.
   const offerOtp = AUTH.otp && otpAvailable;
   const { login, loginAsPersona, sendOtp, verifyOtp, user } = useAuth();
+  useEffect(() => { clearRecentSearches(); }, []);   // SA-26: reaching sign-in (sign-out, or a session the server ended) wipes the header's recent searches
   const { companyName, appName } = useBranding();   // v5.1 (G7): runtime names — settings → env → os.yaml; never baked into the bundle
   const needsSetup = !!user?.mustChangeEmail;       // the temporary administrator (G8) lands on "Set up your admin account" until it is saved
   const [otp, setOtp] = useState({ on: false, sent: false, code: '', simulated: false });

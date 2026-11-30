@@ -102,6 +102,16 @@ with sync_playwright() as p:
     ok(n > 0 and len(ids) == n, f"filtered Orders on screen: {n} rows (read {len(ids)} ids across pages)")
     bar = kpis(page)
     print("KPI bar:", bar)
+    # SA-22 (round 2): the CSV is the filtered rows and the report's columns only, formulas neutralised
+    export(page, "Download CSV")
+    with page.expect_download(timeout=60000) as d:
+        page.locator(".ant-dropdown-menu-item", has_text="Download CSV").first.click()
+    csv_text = open(d.value.path(), encoding="utf-8-sig").read()
+    import csv as _csv, io as _io
+    crow = list(_csv.reader(_io.StringIO(csv_text)))
+    ok(len(crow) - 1 == n, f"CSV has the {n} filtered rows (got {len(crow) - 1}), not the whole orders table")
+    ok(not ({"Delivery address", "Delivery Address", "Notes", "Cancel reason", "Review sent"} & set(crow[0])), f"CSV header is the page's columns only: {crow[0]}")
+    ok(all(not re.match(r"[=+\-@\t\r]", c) for r in crow[1:] for c in r), "no CSV cell starts with a formula character")
     name, path = download_pdf(page, "orders-filtered.pdf")
     ok(re.fullmatch(r"orders-report-\d{4}-\d{2}-\d{2}\.pdf", name) is not None, f"file name {name}")
     raw = open(path, "rb").read()
@@ -205,6 +215,8 @@ with sync_playwright() as p:
         shown = int(page.locator("[data-os-toolbar] [data-os-count]").first.get_attribute("data-os-count"))
         m = re.search(r"Records (\d+)", t)
         ok(m and int(m.group(1)) == shown and "Page 1 of" in t, f"{route}: PDF has {m and m.group(1)} records == screen {shown}")
+        if route == "/kitchen":   # SA-24 (round 2): the Kitchen page shows no customer, so neither does its report
+            ok(not re.search(r"Oldest open item: \S+ \(", t) and "Customer" not in t, "/kitchen: report names no customer (insights use the page's columns only)")
 
     ok(not [e for e in errors if "Failed to load resource" not in e], f"no console/runtime errors {errors[:2]}")
     page.context.close()

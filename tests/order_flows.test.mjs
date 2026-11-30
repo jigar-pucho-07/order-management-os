@@ -50,9 +50,9 @@ const TEAM = [
 const IDS = { orders: ['Order_ID', 'ORD-'], calls: ['Call_ID', 'CALL-'], activity: ['Activity_ID', 'ACT-'], team: ['Member_ID', 'TM-'] };
 const MOVES = { New: ['Calling', 'Confirmed - Preparing', 'Cancelled - Not Confirmed'], Calling: ['Confirmed - Preparing', 'Cancelled - Not Confirmed'],
   'Confirmed - Preparing': ['Ready', 'Cancelled - Not Confirmed'], Ready: ['Delivered'] };
-function world({ team = TEAM, orders = [], calls = [], failWa = [], bridgeFails = false, refuseOrders = false } = {}) {
+function world({ team = TEAM, orders = [], calls = [], failWa = [], bridgeFails = false, refuseOrders = false, failOrdersRead = false } = {}) {
   const db = { orders: [...orders], calls: [...calls], activity: [], team: [...team] }; const n = { orders: orders.length, calls: 0, activity: 0 };
-  const sent = [], bridge = [], denied = [], reads = [];
+  const sent = [], bridge = [], denied = [], reads = [], writes = [];
   const clean = (r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));
   async function fake(piece, inputs) {
     if (piece === 'pucho-whatsapp:send_text_message') {
@@ -69,7 +69,11 @@ function world({ team = TEAM, orders = [], calls = [], failWa = [], bridgeFails 
     assert.match(String(inputs.headers?.Authorization), /^Bearer /, 'every /api/data call carries the inbound token');
     const entity = url.split('/api/door/')[1]; const [idc, prefix] = IDS[entity]; const m = String(inputs.method).toUpperCase();
     if (inputs.headers.Authorization !== `Bearer ${TOKEN}`) { denied.push(`${m} ${entity}`); throw new ServiceError(403, '{"error":"closed"}'); }   // the app: a wrong or empty token is closed
-    if (m === 'GET') { reads.push(entity); return { status: 200, headers: {}, body: db[entity] }; }
+    if (m === 'GET') {
+      if (entity === 'orders' && failOrdersRead) throw new ServiceError(504, '{"error":"timeout"}');   // SA-20: the orders read fails
+      reads.push(entity); return { status: 200, headers: {}, body: db[entity] };
+    }
+    writes.push(`${m} ${entity}`);
     assert.ok(inputs.body && 'data' in inputs.body, 'the JSON sits in body.data');
     const data = clean(inputs.body.data);
     if (m === 'POST') {
@@ -88,7 +92,7 @@ function world({ team = TEAM, orders = [], calls = [], failWa = [], bridgeFails 
     }
     throw new Error(`unexpected ${m}`);
   }
-  return { db, sent, bridge, denied, reads, fake };
+  return { db, sent, bridge, denied, reads, writes, fake };
 }
 const run = async (flow, body, w) => { const r = await simulate(flow, body, w.fake); assert.deepEqual(r.failures, [], r.failures.join('\n')); assert.equal(r.responses.length, 1); return { ...r, res: r.responses[0] }; };
 
@@ -160,9 +164,9 @@ test('callResult: order_id required, confirmed boolean or "true"/"yes", malforme
   assert.deepEqual([true, 'true', 'yes', 'YES', 1].map(L.toConfirmed), [true, true, true, true, true]);
   assert.deepEqual([false, 'false', 'no', 0].map(L.toConfirmed), [false, false, false, false]);
   assert.equal(L.toConfirmed(undefined), null); assert.equal(L.toConfirmed('maybe'), null);
-  const c = L.callResult(sample('CALL_RESULT', 'confirmed'), TEAM, 'T');
+  const c = L.callResult(sample('CALL_RESULT', 'confirmed'), TEAM, 'T', [{ ...ORDER }]);   // SA-20: the order must be found
   assert.deepEqual([c.valid, c.Status, c.Confirmed_At, c.Cancel_Reason, c.Call_ID, c.Duration_Sec, c.kitchen_to], [true, 'Confirmed - Preparing', 'T', '', 'CALL-ORD-2026-0413', 41, '+919822000222']);
-  const n = L.callResult(sample('CALL_RESULT', 'not_confirmed'), TEAM, 'T');
+  const n = L.callResult(sample('CALL_RESULT', 'not_confirmed'), TEAM, 'T', [{ ...ORDER }]);
   assert.deepEqual([n.valid, n.Status, n.Cancel_Reason, n.outcome], [true, 'Cancelled - Not Confirmed', 'Customer did not confirm on the call', 'Not Confirmed']);
   assert.deepEqual([L.callResult(sample('CALL_RESULT', 'invalid')).valid, L.callResult(sample('CALL_RESULT', 'invalid')).error], [false, 'order_id is required']);
   assert.equal(L.callResult({ order_id: 'ORD-1' }).error, 'confirmed must be true or false');
@@ -423,3 +427,26 @@ test('SA-02 CALL_RESULT: the unconfigured flow (placeholder secret) refuses ever
   const { res } = await run(raw, body, w);
   assert.equal(res.ok, false); assert.equal(w.db.orders[0].Status, 'Calling'); assert.equal(w.sent.length, 0);
 });
+
+// ═════════════ 6. security round 2 (docs/security-audit.md SA-20) — RED before the fix, GREEN after ═════════════
+test('SA-20 lib: callResult fails closed — a verified token but no orders row for the Order_ID is refused (unknown order)', () => {
+  const auth = L.verifyCallback({ query: { ch: 'Website', ref: 'WEB-1049', t: L.callbackToken(SECRET, 'Website', 'WEB-1049') }, secret: SECRET, token: TOKEN });
+  const body = { order_id: 'ORD-2026-0413', confirmed: true };
+  for (const [why, orders] of [['the read errored (no rows)', []], ['no row for this Order_ID', [{ ...ORDER, Order_ID: 'ORD-2026-0001' }]]]) {
+    const r = L.callResult(body, TEAM, 'T', orders, auth);
+    assert.deepEqual([r.valid, r.input], [false, 'unknown'], why);
+  }
+  assert.deepEqual([L.callResult(body, TEAM, 'T', [{ ...ORDER }], auth).valid, L.callResult(body, TEAM, 'T', [{ ...ORDER }], auth).input], [true, 'valid']);
+  assert.equal(L.callResult(body, TEAM, 'T', [{ ...ORDER, Channel_Order_Ref: 'WEB-2' }], auth).input, 'unauthorised', 'a token for another order');
+});
+
+for (const [label, opts, orderId] of [['the orders read fails (504)', { failOrdersRead: true }, 'ORD-2026-0413'],
+  ['the Order_ID is not in the orders table', {}, 'ORD-2026-9999']]) {
+  test(`SA-20 CALL_RESULT fails closed when ${label} — no patch, nothing sent, Error activity, ok false (unknown order)`, async () => {
+    const w = pending(opts); const { res } = await run(RESULT, signed({ order_id: orderId, confirmed: true, transcript: 'x', duration: 3 }), w);
+    assert.deepEqual(w.writes.filter((x) => x !== 'POST activity'), [], 'no PATCH on orders or calls');
+    assert.equal(w.db.orders[0].Status, 'Calling'); assert.equal(w.db.calls[0].Outcome, 'Requested'); assert.equal(w.sent.length, 0);
+    assert.deepEqual(w.db.activity.map((a) => [a.Level, a.Source]), [['Error', 'CALL_RESULT']]);
+    assert.deepEqual([res.ok, res.error], [false, 'unknown order']);
+  });
+}

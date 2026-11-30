@@ -21,6 +21,7 @@ import { useT } from '../i18n';
 import { humanize } from '../utils/labels';
 import LanguageSwitch from './LanguageSwitch';
 import { LANGUAGES } from '../config/i18n';
+import { loadRecent, saveRecent } from '../utils/recentSearch';
 
 /** A media query as state — server snapshot `true` (desktop), corrected on the client without a hydration mismatch. */
 function useMedia(q) {
@@ -52,7 +53,8 @@ export default function HeaderTools({ slot = 'all' }) {   // slot: 'search' (the
   const S = usePopover(); const N = usePopover(); const [q, setQ] = useState('');
   const wide = useMedia('(min-width: 1280px)'); const [expanded, setExpanded] = useState(false); const [act, setAct] = useState(-1);
   const inputRef = useRef(null); const listRef = useRef(null);
-  const [recent, setRecent] = useState(() => load('recent', []));
+  const [recent, setRecent] = useState(() => loadRecent(user));   // SA-26: per signed-in user id; cleared on sign-out
+  useEffect(() => { setRecent(loadRecent(user)); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [read, setRead] = useState(() => new Set(load('read', [])));
   const groups = useMemo(() => {
     if (q.trim().length < 2) return [];
@@ -65,7 +67,7 @@ export default function HeaderTools({ slot = 'all' }) {   // slot: 'search' (the
   const today = unread.filter((it) => { const d = toDate(it.r[it.s.date]); return d && (isToday(d) || (it.s.age === 'due' && d < new Date())); });
   const earlier = unread.filter((it) => !today.includes(it));
   const closeSearch = () => { S.setOpen(false); setExpanded(false); setAct(-1); };
-  const pick = (s, r) => { closeSearch(); setQ(''); const ent = ENTITIES[s.entity]; const entry = { label: s.label, title: titleOf(r, ent, s), sub: subtitleOf(r, ent, s), link: linkFor(s, r) }; const next = [entry, ...recent.filter((x) => x.link !== entry.link)].slice(0, 6); setRecent(next); save('recent', next); navigate(entry.link); };
+  const pick = (s, r) => { closeSearch(); setQ(''); const ent = ENTITIES[s.entity]; const entry = { label: s.label, title: titleOf(r, ent, s), sub: subtitleOf(r, ent, s), link: linkFor(s, r) }; const next = [entry, ...recent.filter((x) => x.link !== entry.link)].slice(0, 6); setRecent(next); saveRecent(user, next); navigate(entry.link); };
   const markAll = () => { const n = new Set([...read, ...items.map((it) => it.key)]); setRead(n); save('read', [...n]); };
   // One flat list of the rows on show (results, or the recent ones) — the arrow keys walk it, Enter opens the lit one.
   const flat = useMemo(() => (q.trim().length >= 2 ? groups.flatMap((g) => g.rows.map((r) => ({ s: g.s, r }))) : recent.map((e) => ({ e }))), [q, groups, recent]);

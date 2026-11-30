@@ -31,6 +31,8 @@
     "check=step_check:code:transform",
     "route_valid=step_router:router:route",
     "answer_invalid=step_invalid_done:webhook:respond",
+    "log_unknown=step_unknown_activity:http:write",
+    "answer_unknown=step_unknown_done:webhook:respond",
     "order_result=step_order_result:http:write",
     "route_result=step_result_router:router:route",
     "call_confirmed=step_call_confirmed:http:write",

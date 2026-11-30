@@ -29,7 +29,7 @@ See `docs/custom-flows.md`.
 ## Behaviour to expect
 - **No `t`, a wrong `t`, a placeholder secret, or a token signed for another order → 401 `{ok: false, error: "unauthorised"}`**; the reads carry no token (the app answers 403), nothing is read, written or sent.
 - No order_id, or `confirmed` neither true nor false → 400 `{ok: false, error}`; nothing is written or sent (a malformed callback never cancels an order).
-- The order is updated first; only when the app accepted the move is the kitchen (confirmed) or owner (not confirmed) told. An unknown Order_ID or a stage the order cannot move from (e.g. already Ready) → 422, an Error activity row, nothing sent.
+- The order is updated first; only when the app accepted the move is the kitchen (confirmed) or owner (not confirmed) told. An Order_ID the orders read did not return (unknown, or the read failed) → 404 `{ok:false, error:"unknown order"}`, an Error activity row, nothing patched or sent (SA-20, fail closed). A patch the app refuses → 422, an Error activity row, nothing sent.
 - Only an order that is **New** or **Calling** is acted on. A late or duplicate callback (the order is already Confirmed - Preparing, Ready,
   Delivered or Cancelled — e.g. the owner confirmed by hand) does not touch the order and sends nothing: the call row gets the outcome +
   transcript, an activity row says "Late call result ignored — order already <Status>" (Level Warning), and the answer is `{ok: true, outcome: "stale"}` (the order's Status is not in the answer).

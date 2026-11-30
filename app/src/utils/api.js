@@ -45,7 +45,8 @@ export async function uploadFile(file) {
 // ---- CSV (export) ----
 export function toCSV(rows, columns) {
   const cols = columns ?? Object.keys(rows[0] ?? {});
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // SA-22: a cell starting with = + - @ tab or CR is a formula in Excel / Sheets — prefix ' (OWASP CSV injection)
+  const esc = (v) => { const s = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
   return [cols.join(','), ...rows.map((r) => cols.map((c) => esc(r[c])).join(','))].join('\n');
 }
 export function downloadCSV(rows, name, columns) {

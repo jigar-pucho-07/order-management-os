@@ -275,7 +275,9 @@ export const CALLABLE = ['New', 'Calling'];
 
 /** CALL_RESULT input check: {order_id (OUR Order_ID), confirmed, transcript?, duration?} → the writes, or valid false + error.
  *  `orders` (GET /api/data/orders rows) decides staleness: an order found in any stage but New / Calling is `input: 'stale'` — a
- *  late or duplicate callback that must not patch the order or send anything. An order not found stays 'valid' (the patch 404s). */
+ *  late or duplicate callback that must not patch the order or send anything.
+ *  SA-20 fail closed: an order NOT found in the read (unknown Order_ID, or the read errored / timed out, so no rows) is
+ *  `input: 'unknown'` — never patched, nothing sent; the verified token is bound only to an order that was found and matches ch / ref. */
 export function callResult(body, team, nowIso = new Date().toISOString(), orders = [], auth = undefined) {
   const b = obj(body); const orderId = str(b.order_id || b.Order_ID); const confirmed = toConfirmed(b.confirmed);
   const error = !orderId ? 'order_id is required' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'order_id is not an order id'
@@ -285,9 +287,13 @@ export function callResult(body, team, nowIso = new Date().toISOString(), orders
   const currentStatus = current ? str(current.Status) : '';
   // SA-02: `auth` is step_verify's answer. Unverified -> unauthorised; a token for another order (its Channel / ref differ) -> unauthorised.
   const a = obj(auth);
-  const denied = auth !== undefined && (a.verdict !== 'ok' || (!!current && (str(current.Channel) !== str(a.ch) || str(current.Channel_Order_Ref) !== str(a.ref))));
+  const unverified = auth !== undefined && a.verdict !== 'ok';
+  const unknown = !unverified && !error && !current;
+  const denied = unverified || (auth !== undefined && !unknown && !error && (str(current.Channel) !== str(a.ch) || str(current.Channel_Order_Ref) !== str(a.ref)));
   const stale = !error && !!current && !CALLABLE.includes(currentStatus);
-  return { valid: !error && !denied, error, input: denied ? 'unauthorised' : error ? 'invalid' : stale ? 'stale' : 'valid', current_status: currentStatus,
+  return { valid: !error && !denied && !unknown, error: error || (unknown ? 'unknown order' : ''),
+    input: denied ? 'unauthorised' : error ? 'invalid' : unknown ? 'unknown' : stale ? 'stale' : 'valid', current_status: currentStatus,
+    unknown_detail: `The call result (confirmed: ${confirmed}) names order ${orderId}, which the orders read did not return (unknown Order_ID, or the read failed) — order not changed, call row not changed, nothing sent.`,
     stale_event: `Late call result ignored — order already ${currentStatus}`,
     stale_detail: `The bridge reported confirmed: ${confirmed} for ${orderId}, but the order is ${currentStatus} — order not changed, nothing sent; call row updated.`, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',
     Status: confirmed ? 'Confirmed - Preparing' : 'Cancelled - Not Confirmed', Confirmed_At: confirmed ? nowIso : '', Cancel_Reason: confirmed ? '' : CANCEL_REASON,

@@ -7,6 +7,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import { useRouter, usePathname } from 'next/navigation';
 import * as actions from '../app/actions';
 import { rememberWho } from '../utils/api';
+import { clearRecentSearches } from '../utils/recentSearch';
 import { matchRoute } from '../lib/routes';
 import { ADMIN_MENU } from '../config/roles';
 import { NAV } from '../config/nav';
@@ -49,7 +50,8 @@ export function AuthProvider({ user: initial, children }) {
     return r.ok ? { success: true } : { success: false, message: r.message };
   }, []);
 
-  const logout = useCallback(async () => { await actions.signOut(); setUser(null); router.push('/login'); router.refresh(); }, [router]);
+  // SA-26: sign-out wipes the header's recent searches, so the next person on this browser sees none
+  const logout = useCallback(async () => { clearRecentSearches(); await actions.signOut(); setUser(null); router.push('/login'); router.refresh(); }, [router]);
 
   return (
     <AuthContext.Provider value={{ isAuthenticated: !!user, user, loading: false, mode: 'db', login, loginAsPersona, logout, updateProfile, changePassword, sendOtp, verifyOtp }}>

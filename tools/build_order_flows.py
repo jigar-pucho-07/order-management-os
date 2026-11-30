@@ -19,6 +19,8 @@ Security round 1 (docs/security-audit.md, fixes in docs/security-fixes.md):
   SA-02  ORDER_INTAKE signs the callback URL (?ch=&ref=&t=HMAC(callback_secret, Channel|Channel_Order_Ref)); CALL_RESULT's step_verify
          checks it before any read (the reads carry no token otherwise) and step_check binds it to the order it would move. The stale
          answer no longer carries the order's Status.
+  SA-20  (round 2) CALL_RESULT fails closed: an Order_ID the orders read did not return (unknown, or the read failed) → 404
+         {ok:false, error:'unknown order'}, an Error activity, no patch, nothing sent; the token binds only to a found, matching order.
   SA-06 / SA-12  caller text is one line and capped; no phone / no items / >30 items / a Zomato or Swiggy order with no id → 400.
   Budget: both flows stay at ≤ 14 steps per path; the gates ride on the existing http steps (a token passed only when the caller is
   verified) instead of an extra router."""
@@ -172,8 +174,15 @@ export const code = async (inputs) => callResult(inputs.body, rowsOf(inputs.team
                        "Detail": H("stale_detail"), "Source": "CALL_RESULT", "Level": "Warning"}, "Log the ignored late callback (activity, Level Warning)")
     stale_done = respond("step_stale_done", {"ok": True, "outcome": "stale", "order_id": H("order_id"), "Call_ID": H("Call_ID"),
                          "call_outcome": H("outcome")}, "Return: late callback ignored (order not changed, nothing sent; the order's Status is not revealed)")
-    r1 = router("step_router", "Unauthorised, invalid, late or valid call result?", [("unauthorised (401)", TEXT_IS(H("input"), "unauthorised"), deny),
+    # SA-20 fail closed: the order is not in the orders read (unknown Order_ID, or the read failed) -> no patch, nothing sent, Error activity, ok false
+    unk_act = insert("step_unknown_activity", "activity", {"Activity_ID": "", "At": H("Completed_At"), "Order_ID": H("order_id"),
+                     "Event": "Call result refused — order not found in the orders read", "Detail": H("unknown_detail"), "Source": "CALL_RESULT", "Level": "Error"},
+                     "Log the refused result (activity, Level Error; the order and call row are not touched)")
+    unk_done = respond("step_unknown_done", {"ok": False, "error": "unknown order", "order_id": H("order_id")},
+                       "Return 404: unknown order (or the orders read failed) — nothing patched, nothing sent", status=404)
+    r1 = router("step_router", "Unauthorised, invalid, unknown, late or valid call result?", [("unauthorised (401)", TEXT_IS(H("input"), "unauthorised"), deny),
                 ("invalid body", TEXT_IS(H("input"), "invalid"), bad),
+                ("unknown order (fail closed)", TEXT_IS(H("input"), "unknown"), chain(unk_act, unk_done)),
                 ("stale (order past New / Calling)", TEXT_IS(H("input"), "stale"), chain(stale_call, stale_act, stale_done)), ("valid", None, None)])
     order = patch("step_order_result", "orders", "Order_ID", H("order_id"), {"Status": H("Status"), "Confirmed_At": H("Confirmed_At"), "Cancel_Reason": H("Cancel_Reason")},
                   "Order → Confirmed - Preparing (+ Confirmed_At) or Cancelled - Not Confirmed (+ Cancel_Reason)")
@@ -211,7 +220,7 @@ export const code = async (inputs) => callResultActivity({{ confirmed: {'true' i
     chain(t, consts, verify, team, orders, check, r1)
     r1["nextAction"] = chain(order, r2)
     return flow("CALL_RESULT", "Sarvam call result: check (code) → order Confirmed - Preparing / Cancelled - Not Confirmed → call row → WhatsApp kitchen / owner → "
-                "activity row. Invalid body → 400, nothing written. No AI step. Built by tools/build_order_flows.py.", t, ["webhook", "http", "pucho-whatsapp"])
+                "activity row. Invalid body → 400, nothing written. Unknown order (or the orders read failed) → 404, nothing patched or sent (SA-20). No AI step. Built by tools/build_order_flows.py.", t, ["webhook", "http", "pucho-whatsapp"])
 
 # ═════════════════════════════════════════════ contracts, checklists, samples ═════════════════════════════════════════════
 UNVERIFIED = {
@@ -239,7 +248,7 @@ CAPS = {
     "CALL_RESULT": ["receive_result=webhook:trigger", "verify_callback=step_verify:code:transform", "answer_unauthorised=step_unauthorised_done:webhook:respond",
                     "read_team=step_team_read:http:read", "read_orders=step_order_read:http:read",
                     "call_stale=step_call_stale:http:write", "log_stale=step_stale_activity:http:write", "answer_stale=step_stale_done:webhook:respond", "check=step_check:code:transform", "route_valid=step_router:router:route",
-                    "answer_invalid=step_invalid_done:webhook:respond", "order_result=step_order_result:http:write", "route_result=step_result_router:router:route",
+                    "answer_invalid=step_invalid_done:webhook:respond", "log_unknown=step_unknown_activity:http:write", "answer_unknown=step_unknown_done:webhook:respond", "order_result=step_order_result:http:write", "route_result=step_result_router:router:route",
                     "call_confirmed=step_call_confirmed:http:write", "kitchen_start=step_confirmed_whatsapp:pucho-whatsapp:write",
                     "log_confirmed=step_confirmed_activity:http:write", "answer_confirmed=step_confirmed_done:webhook:respond",
                     "call_not_confirmed=step_call_cancelled:http:write", "owner_cancelled=step_cancelled_whatsapp:pucho-whatsapp:write",
@@ -333,7 +342,7 @@ See `docs/custom-flows.md`.
 ## Behaviour to expect
 - **No `t`, a wrong `t`, a placeholder secret, or a token signed for another order → 401 `{ok: false, error: "unauthorised"}`**; the reads carry no token (the app answers 403), nothing is read, written or sent.
 - No order_id, or `confirmed` neither true nor false → 400 `{ok: false, error}`; nothing is written or sent (a malformed callback never cancels an order).
-- The order is updated first; only when the app accepted the move is the kitchen (confirmed) or owner (not confirmed) told. An unknown Order_ID or a stage the order cannot move from (e.g. already Ready) → 422, an Error activity row, nothing sent.
+- The order is updated first; only when the app accepted the move is the kitchen (confirmed) or owner (not confirmed) told. An Order_ID the orders read did not return (unknown, or the read failed) → 404 `{ok:false, error:"unknown order"}`, an Error activity row, nothing patched or sent (SA-20, fail closed). A patch the app refuses → 422, an Error activity row, nothing sent.
 - Only an order that is **New** or **Calling** is acted on. A late or duplicate callback (the order is already Confirmed - Preparing, Ready,
   Delivered or Cancelled — e.g. the owner confirmed by hand) does not touch the order and sends nothing: the call row gets the outcome +
   transcript, an activity row says "Late call result ignored — order already <Status>" (Level Warning), and the answer is `{ok: true, outcome: "stale"}` (the order's Status is not in the answer).
