@@ -82,7 +82,7 @@ export function ProfileMenu({ wide = true, compact = false, onNavigate }) {
         {wide && !compact && <span className="min-w-0 flex-1"><span className="block text-[13px] font-medium truncate" style={{ color: 'var(--nav-ink)' }}>{user?.name}</span><span className="block text-[12px] font-medium truncate" style={{ color: 'var(--nav-group)' }}>{user?.roleLabel ?? ROLE_LABELS[user?.role] ?? user?.role}</span></span>}
       </button>
       {open && (
-        <div role="menu" className={cn('absolute bottom-full mb-2 w-[220px] bg-white rounded-[var(--r-10)] shadow-overlay border border-surface-border z-50 overflow-hidden py-1', compact ? 'left-0' : 'left-0')} data-os-popover>
+        <div role="menu" className={cn('absolute bottom-full mb-2 w-[220px] bg-surface rounded-[var(--r-10)] shadow-overlay border border-surface-border z-50 overflow-hidden py-1', compact ? 'left-0' : 'left-0')} data-os-popover>
           <div className="px-3 py-2 border-b border-surface-border"><p className="text-[13px] font-medium text-ink truncate">{user?.name}</p><p className="text-[12px] text-ink-3 truncate">{user?.email ?? user?.roleLabel ?? ROLE_LABELS[user?.role]}</p></div>
           {settings && <button role="menuitem" className="no-pill w-full text-left px-3 py-2 text-[13px] text-ink-2 hover:bg-black/[0.03] flex items-center gap-2" onClick={() => go(settings.path)}><UserRound className="w-4 h-4 text-ink-3" /> {t('Profile & settings')}</button>}
           <button role="menuitem" className="no-pill w-full text-left px-3 py-2 text-[13px] text-bad-text hover:bg-bad-soft flex items-center gap-2 border-t border-surface-border mt-1" onClick={() => { setOpen(false); onNavigate?.(); logout(); navigate('/login'); }} data-os-signout><LogOut className="w-4 h-4" /> {t('Sign out')}</button>
@@ -169,7 +169,7 @@ export default function Sidebar({ expanded, mobileOpen, onToggle, onClose }) {
     </div>
   );
   const actionRow = (wide) => action && (
-    <div className={cn('pt-3', wide ? 'px-3' : 'px-2 flex justify-center')}>
+    <div className={cn('pt-3 shrink-0', wide ? 'px-3 pb-1' : 'px-2 flex justify-center')}>
       <Link to={actionTo} onClick={onClose} data-os-nav-action={action.modal ?? action.page} title={action.label}
         className={cn('btn-primary', wide ? 'w-full h-9 !py-0 text-[13px]' : 'w-9 h-9 !p-0')}>
         <Icons.Plus className="w-4 h-4" />{wide && <span className="truncate">{t(action.label)}</span>}
@@ -177,13 +177,13 @@ export default function Sidebar({ expanded, mobileOpen, onToggle, onClose }) {
     </div>
   );
   const foot = (wide) => (
-    <>
+    <div className="shrink-0" data-os-nav-foot>
       {otherPortals.length > 0 && wide && <div className="px-3 pb-2">{otherPortals.map((p) => <Link key={p.id} to={p.base} className="nav-row flex items-center gap-2 px-3 text-xs font-medium"><Icons.ArrowLeftRight className="w-4 h-4" /> {t('Switch to')} {t(p.label)}</Link>)}</div>}
       {shell === 'sidebar' && <button onClick={onToggle} aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'} className="nav-row hidden lg:flex items-center justify-center mx-3 mb-2"><Icons.ChevronLeft className={cn('w-4 h-4 transition-transform', !expanded && 'rotate-180')} /></button>}
       <div className={cn('nav-line p-2 border-t', !wide && 'flex flex-col items-center')}>
         <ProfileMenu wide={wide} compact={!wide} onNavigate={onClose} />
       </div>
-    </>
+    </div>
   );
 
   // ── shell: sidebar ──────────────────────────────────────────────────────────────────────
@@ -191,7 +191,7 @@ export default function Sidebar({ expanded, mobileOpen, onToggle, onClose }) {
     <>
       {head(expanded)}
       {actionRow(expanded)}
-      <HoverNav className={cn('flex-1 py-3 overflow-y-auto custom-scrollbar space-y-0.5', expanded ? 'px-3' : 'px-2')}>
+      <HoverNav className={cn('flex-1 min-h-0 py-3 overflow-y-auto overscroll-contain custom-scrollbar space-y-0.5', expanded ? 'px-3' : 'px-2')}>
         <LayoutGroup id={group}>{groups.map(([label, its]) => groupBlock(label, its, group))}</LayoutGroup>
       </HoverNav>
       {foot(expanded)}
@@ -207,11 +207,11 @@ export default function Sidebar({ expanded, mobileOpen, onToggle, onClose }) {
   const current = sections.find((s) => s.id === pick) ?? activeSection ?? sections[0];
   const panelOpen = !!current && !(current.single && !children(current.items[0].id).length);
   const railBody = (group) => (
-    <div className="flex h-full">
-      <div className="nav-line flex flex-col items-center border-r shrink-0" style={{ width: 'var(--rail-w)' }} data-os-iconrail>
+    <div className="flex h-full min-h-0">
+      <div className="nav-line flex flex-col items-center border-r shrink-0 min-h-0" style={{ width: 'var(--rail-w)' }} data-os-iconrail>
         <div className="nav-line h-[56px] flex items-center justify-center border-b w-full"><BrandMark size={30} wordmark={false} onDark={dark} /></div>
         {actionRow(false)}
-        <nav className="flex-1 w-full py-3 flex flex-col items-center gap-1 overflow-y-auto custom-scrollbar" aria-label="Sections">
+        <nav className="flex-1 min-h-0 w-full py-3 flex flex-col items-center gap-1 overflow-y-auto custom-scrollbar" aria-label="Sections">
           {sections.map((s) => { const I = Ico(s.icon); const on = current?.id === s.id; const single = s.single && !children(s.items[0].id).length; const count = s.items.reduce((a, it) => a + (badges[it.id] ?? 0) + children(it.id).reduce((b, k) => b + (badges[k.id] ?? 0), 0), 0);
             const cls = cn('nav-row relative w-11 h-11 !rounded-xl flex flex-col items-center justify-center gap-0.5', on && 'nav-row-active');
             const inner = <><span className={cn('absolute inset-0 -z-10 nav-pill !rounded-xl', on ? 'opacity-100' : 'opacity-0')} aria-hidden /><I className="w-5 h-5" strokeWidth={1.75} />{count > 0 && <span className="nav-badge absolute -top-1 -right-1" data-os-nav-badge={s.id}>{count}</span>}</>;
@@ -219,17 +219,17 @@ export default function Sidebar({ expanded, mobileOpen, onToggle, onClose }) {
               ? <Link key={s.id} to={s.items[0].path} onClick={() => { setPick(s.id); onClose?.(); }} title={s.label} data-os-rail-item={s.id} data-active={on ? 'true' : undefined} className={cn(cls, 'isolate')}>{inner}</Link>
               : <button key={s.id} type="button" onClick={() => setPick(s.id)} title={s.label} data-os-rail-item={s.id} data-active={on ? 'true' : undefined} aria-expanded={on} className={cn(cls, 'isolate')}>{inner}</button>; })}
         </nav>
-        <div className="nav-line w-full border-t p-2 flex flex-col items-center gap-1">
+        <div className="nav-line w-full border-t p-2 flex flex-col items-center gap-1 shrink-0">
           {otherPortals.map((p) => <Link key={p.id} to={p.base} title={`Switch to ${p.label}`} className="nav-row w-9 h-9 flex items-center justify-center"><Icons.ArrowLeftRight className="w-4 h-4" /></Link>)}
           <ProfileMenu compact />
         </div>
       </div>
       {panelOpen && (
-        <div className="flex-1 min-w-0 flex flex-col" data-os-rail-panel={current.id}>
-          <div className="nav-line h-[56px] flex items-center px-4 border-b gap-2">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col" data-os-rail-panel={current.id}>
+          <div className="nav-line h-[56px] shrink-0 flex items-center px-4 border-b gap-2">
             <div className="min-w-0"><p className="text-[13px] font-semibold truncate" style={{ color: 'var(--nav-ink)' }}>{t(current.label)}</p>{PORTALS.length > 1 && <p className="text-[12px] font-medium uppercase tracking-wide truncate" style={{ color: 'var(--nav-group)' }}>{portal.label}</p>}</div>
           </div>
-          <HoverNav className="flex-1 py-3 px-3 overflow-y-auto custom-scrollbar space-y-0.5">
+          <HoverNav className="flex-1 min-h-0 py-3 px-3 overflow-y-auto overscroll-contain custom-scrollbar space-y-0.5">
             <LayoutGroup id={group}>{groupBlock('', current.items, group, true)}</LayoutGroup>
           </HoverNav>
         </div>
@@ -240,7 +240,7 @@ export default function Sidebar({ expanded, mobileOpen, onToggle, onClose }) {
   const railWidth = panelOpen ? 'calc(var(--rail-w) + var(--nav-w))' : 'var(--rail-w)';
   const mobileBody = () => (
     <>{head(true)}{actionRow(true)}
-      <HoverNav className="flex-1 py-3 px-3 overflow-y-auto custom-scrollbar space-y-0.5"><LayoutGroup id="mobile">{groups.map(([label, its]) => groupBlock(label, its, 'mobile', true))}</LayoutGroup></HoverNav>
+      <HoverNav className="flex-1 min-h-0 py-3 px-3 overflow-y-auto overscroll-contain custom-scrollbar space-y-0.5"><LayoutGroup id="mobile">{groups.map(([label, its]) => groupBlock(label, its, 'mobile', true))}</LayoutGroup></HoverNav>
       {foot(true)}</>
   );
   return (

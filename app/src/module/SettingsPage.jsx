@@ -21,6 +21,7 @@ import ProfileAvatar from '../components/ProfileAvatar';
 import Modal from '../components/Modal';
 import { CARD, SECTION_TITLE } from './Charts';
 import { pageVariants } from './Kpis';
+import { useWiring } from '../layouts/DashboardLayout';
 import { cn } from '../utils/cn';
 
 export const FIELD_LABEL = 'block text-[13px] font-semibold text-gray-700 mb-1.5';
@@ -33,7 +34,7 @@ const when = (iso) => { const d = iso ? new Date(iso) : null; return d && !Numbe
 
 /** Administrator only: the values the Studio workflows and every screen run on. Each save is audited by the server (the token masked). */
 function AdminSettings() {
-  const router = useRouter();
+  const router = useRouter(); const wiring = useWiring();
   const [s, setS] = useState(null);                       // what the server holds (token masked)
   const [f, setF] = useState({ appUrl: '', companyName: '', appName: '', webhooks: {} });
   const [saving, setSaving] = useState(false); const [rotating, setRotating] = useState(false);   // separate flags: saving the form never greys the token buttons, and vice versa
@@ -114,6 +115,12 @@ function AdminSettings() {
       {flows.length > 0 && (
         <div data-os-flow-urls>
           <label className={FIELD_LABEL}>Flow webhook URLs</label>
+          {wiring && wiring.total > 0 && (
+            <p className="text-[13px] text-ink-2 mb-2 flex items-center gap-2 flex-wrap" data-os-wiring role="status">
+              <span className="inline-flex items-center gap-1.5"><span className={cn('w-1.5 h-1.5 rounded-full', wiring.wired === wiring.total ? 'bg-ok' : 'bg-warn')} aria-hidden />{wiring.wired === wiring.total ? 'All workflows connected' : `${wiring.wired} of ${wiring.total} workflows connected`}</span>
+              {wiring.unwired?.length > 0 && <span className="text-ink-3">Simulated until connected: {wiring.unwired.join(', ')}</span>}
+            </p>
+          )}
           <p className="text-xs text-ink-3 mb-2">The Studio webhook address of each workflow this app calls. A value here replaces the one set at deployment; leave empty to use the deployment's <code>WEBHOOK_&lt;FLOW&gt;</code> value.</p>
           <div className="space-y-2">
             {flows.map((fl) => (

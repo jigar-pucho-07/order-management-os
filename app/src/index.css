@@ -1213,3 +1213,68 @@ html[data-theme='dark'] [data-os-powered-by] .powered-pill { background-color: c
 /* hidden while any modal / drawer / mobile menu / antd dialog is open, so it never sits on a footer button */
 body:has([role='dialog'][aria-modal='true'], .ant-modal-mask, .ant-drawer-mask) [data-os-powered-by] { display: none; }
 @media print { [data-os-powered-by] { display: none !important; } }
+
+/* ==========================================================================================================================
+   UI brief 1 · 6 · 7 · 11 (owner, 30 Nov 2026) — one search-field look, one tooltip, overlays above everything
+   ========================================================================================================================== */
+:root { --tooltip-bg: white; --tooltip-ink: black; --search-h: 40px; }
+
+/* Tooltips — every hover tip (antd Tooltip, and the ones antd builds for Popconfirm-less icon buttons): solid white, black text, in light AND
+   dark; a hairline + the floating shadow keep a white chip readable on a white page. antd 6 paints `.ant-tooltip-container` (5 painted `-inner`);
+   both are set. z-index sits above the select / date dropdowns (10001) and below the toast layer. */
+.ant-tooltip { z-index: 10002 !important; --antd-arrow-background-color: var(--tooltip-bg) !important; }
+.ant-tooltip .ant-tooltip-container, .ant-tooltip .ant-tooltip-inner, .ant-tooltip-unique-container {
+  background: var(--tooltip-bg) !important; color: var(--tooltip-ink) !important; border: 1px solid var(--line-strong);
+  box-shadow: var(--float-shadow) !important; font-size: 12px; line-height: 1.4; font-weight: 500;
+}
+.ant-tooltip .ant-tooltip-arrow::before, .ant-tooltip .ant-tooltip-arrow::after { background: var(--tooltip-bg) !important; }
+html[data-theme='dark'] .ant-tooltip .ant-tooltip-container, html[data-theme='dark'] .ant-tooltip .ant-tooltip-inner { background: var(--tooltip-bg) !important; color: var(--tooltip-ink) !important; }
+html[data-theme='dark'] .ant-tooltip-arrow::before, html[data-theme='dark'] .ant-tooltip-arrow::after { background: var(--tooltip-bg) !important; }
+
+/* Search fields — ONE look for the header search, the table toolbar search and any other search box (`.os-search` on an antd Input,
+   `.os-search-box` on a hand-built field): hairline border, neutral hover / focus (never a coloured ring or circle), a caret in ink so it
+   reads in light and dark, and an unclipped line box. */
+.os-search-box, .os-search.ant-input-affix-wrapper, .os-search.ant-input {
+  display: flex; align-items: center; gap: 8px; min-height: var(--search-h); padding: 0 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  transition: border-color 0.15s var(--ease);
+}
+.os-search-box:hover, .os-search.ant-input-affix-wrapper:hover { border-color: var(--line-strong); }
+.os-search-box:focus-within, html.os-app[data-tone='pucho'] .os-search.ant-input-affix-wrapper-focused, html.os-app[data-tone='pucho'] .os-search.ant-input-affix-wrapper:focus-within,
+html.os-app[data-tone='pucho'] .os-search.ant-input:focus {
+  border-color: var(--line-strong) !important; box-shadow: none !important; outline: none;
+}
+.os-search-input, .os-search input, input.os-search-input {
+  flex: 1 1 auto; min-width: 0; width: 100%; height: 100%; min-height: 0; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important; outline: none !important;
+  color: var(--ink); caret-color: var(--ink); font-size: 14px; line-height: 1.5;
+}
+.os-search-input::placeholder, .os-search input::placeholder { color: var(--ink-3); opacity: 1; }
+.os-search-input:focus-visible, .os-search input:focus-visible { outline: none !important; }
+.os-search-clear { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; min-width: 24px; min-height: 24px; border-radius: var(--radius-sm); color: var(--ink-3); }
+.os-search-clear:hover { color: var(--ink); background: var(--surface-2); }
+@media (max-width: 639px) { .os-search-box { min-height: 44px; } }
+
+/* header icon buttons: a neutral focus border, never the browser's / accent ring or a circle */
+[data-os-header] button:focus-visible, [data-os-header] a:focus-visible { outline: 1px solid var(--line-strong); outline-offset: 0; border-radius: var(--radius-sm); }
+
+/* Overlays (UI 11): popups never take room from the page — select / picker / dropdown lists are portalled to <body> and positioned absolutely;
+   a long list scrolls inside itself. */
+.ant-select-dropdown, .ant-picker-dropdown, .ant-dropdown { max-width: calc(100vw - 16px); }
+[data-os-popover] { max-width: calc(100vw - 16px); }
+
+/* Text-entry focus (owner, 30 Nov 2026 — "no circle / ring in or around a search bar"): the global `*:focus-visible` outline and the accent
+   box-shadow halos paint a ring on the inner <input> and the antd wrapper. For TEXT-ENTRY controls only the ring goes; focus shows as a
+   neutral border colour on the wrapper. Buttons and links keep their keyboard outline. `:not(#_)` outranks the tone rules above. */
+html input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='button']):not([type='submit']):not(#_):focus,
+html input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='button']):not([type='submit']):not(#_):focus-visible,
+html textarea:not(#_):focus, html textarea:not(#_):focus-visible { outline: none !important; box-shadow: none !important; }
+html .ant-input:not(#_):focus, html .ant-input-focused:not(#_), html .ant-input-affix-wrapper-focused:not(#_), html .ant-input-affix-wrapper:not(#_):focus-within,
+html .ant-input-number-focused:not(#_), html .ant-picker-focused:not(#_), html .input:not(#_):focus, html .os-search-box:not(#_):focus-within,
+html .os-control.ant-input:not(#_):focus, html .os-control.ant-input-affix-wrapper-focused:not(#_), html .os-control.ant-input-number-focused:not(#_), html .os-control.ant-picker-focused:not(#_) {
+  outline: none !important; box-shadow: none !important; border-color: var(--line-strong) !important;
+}
+html .ant-input-affix-wrapper:not(#_) .ant-input-clear-icon, html .ant-input-affix-wrapper:not(#_) .ant-input-prefix { background: transparent; border-radius: 0; box-shadow: none; outline: none; }
+html .ant-input-affix-wrapper:not(#_) .ant-input-clear-icon:hover { background: transparent; color: var(--ink); }
+html .ant-input-search .ant-btn:not(#_), html .ant-input-search .ant-btn:not(#_):hover { border-radius: var(--radius-sm) !important; }
+html .ant-input-search .ant-btn:not(#_):hover { background: transparent !important; color: var(--ink) !important; }

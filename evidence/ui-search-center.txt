@@ -1,0 +1,75 @@
+1920 /: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /orders: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /kitchen: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /delivery: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /calls: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /customers: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /tasks: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /team: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /activity: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /users: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1920 /settings: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /orders: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /kitchen: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /delivery: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /calls: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /customers: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /tasks: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /team: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /activity: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /users: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 /settings: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1440 ctrl+k focuses input=True; results rows=0; Enter navigated=False (http://localhost:4192/orders)
+1366 /: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /orders: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /kitchen: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /delivery: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /calls: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /customers: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /tasks: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /team: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /activity: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /users: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1366 /settings: centred input, |dx|=0.00px, overlap=False, docOverflow=0  OK
+1024 /: icon fallback=True, docOverflow=0  OK
+1024 /orders: icon fallback=True, docOverflow=0  OK
+1024 /kitchen: icon fallback=True, docOverflow=0  OK
+1024 /delivery: icon fallback=True, docOverflow=0  OK
+1024 /calls: icon fallback=True, docOverflow=0  OK
+1024 /customers: icon fallback=True, docOverflow=0  OK
+1024 /tasks: icon fallback=True, docOverflow=0  OK
+1024 /team: icon fallback=True, docOverflow=0  OK
+1024 /activity: icon fallback=True, docOverflow=0  OK
+1024 /users: icon fallback=True, docOverflow=0  OK
+1024 /settings: icon fallback=True, docOverflow=0  OK
+768 /: icon fallback=True, docOverflow=0  OK
+768 /orders: icon fallback=True, docOverflow=0  OK
+768 /kitchen: icon fallback=True, docOverflow=0  OK
+768 /delivery: icon fallback=True, docOverflow=0  OK
+768 /calls: icon fallback=True, docOverflow=0  OK
+768 /customers: icon fallback=True, docOverflow=0  OK
+768 /tasks: icon fallback=True, docOverflow=0  OK
+768 /team: icon fallback=True, docOverflow=0  OK
+768 /activity: icon fallback=True, docOverflow=0  OK
+768 /users: icon fallback=True, docOverflow=0  OK
+768 /settings: icon fallback=True, docOverflow=0  OK
+390 /: icon fallback=True, docOverflow=0  OK
+390 /orders: icon fallback=True, docOverflow=0  OK
+390 /kitchen: icon fallback=True, docOverflow=0  OK
+390 /delivery: icon fallback=True, docOverflow=0  OK
+390 /calls: icon fallback=True, docOverflow=0  OK
+390 /customers: icon fallback=True, docOverflow=0  OK
+390 /tasks: icon fallback=True, docOverflow=0  OK
+390 /team: icon fallback=True, docOverflow=0  OK
+390 /activity: icon fallback=True, docOverflow=0  OK
+390 /users: icon fallback=True, docOverflow=0  OK
+390 /settings: icon fallback=True, docOverflow=0  OK
+390 ctrl+k focuses input=True; results rows=0; Enter navigated=False (http://localhost:4192/orders)
+TOTAL FAIL: 2
+1440: ctrl+k focus=True query=ra rows=5 navigated=False -> http://localhost:4192/orders
+390: ctrl+k focus=True query=ra rows=5 navigated=False -> http://localhost:4192/orders
+1440: ctrl+k focus=True query=ra rows=5 navigated=True -> http://localhost:4192/orders
+390: ctrl+k focus=True query=ra rows=5 navigated=True -> http://localhost:4192/orders
+1440: ctrl+k focus=True query=ra rows=5 navigated=True -> http://localhost:4192/orders
+390: ctrl+k focus=True query=ra rows=5 navigated=True -> http://localhost:4192/orders

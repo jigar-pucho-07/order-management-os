@@ -1,11 +1,12 @@
 // HeaderTools — global search and the notifications bell (os.yaml header.search / header.notifications).
-// Search (audit H7): ⌘K / Ctrl-K, matches every declared column (name, company, phone, city, machine, quotation
+// Search (audit H7): an INLINE input beside the page title (UI brief 1 / 6, 30 Nov 2026) with the results in a dropdown anchored under it; ⌘K / Ctrl-K focuses it (no hint is shown);
+// on a phone it is an icon that opens the input across the header row. Matches every declared column (name, company, phone, city, machine, quotation
 // number…), results grouped by type, recent records remembered per person. Notifications (M7): each source is a
 // metric from the dictionary, so the bell count is the same number the KPIs show; rows read "Follow-up overdue
 // 3 days · Hardik Patel · Kiran Auto", are grouped Today / Earlier, can be marked read, and link to the list.
 // v4.9: the language switch (C9) renders here, on the right, only when the OS declares more than one language; every icon-only
 // button carries an aria-label AND a Tooltip (C8).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from '../lib/router';
 import { Bell, Search, X, Clock, ArrowRight } from 'lucide-react';
 import { differenceInCalendarDays, format, isToday } from 'date-fns';
@@ -21,6 +22,10 @@ import { humanize } from '../utils/labels';
 import LanguageSwitch from './LanguageSwitch';
 import { LANGUAGES } from '../config/i18n';
 
+/** A media query as state — server snapshot `true` (desktop), corrected on the client without a hydration mismatch. */
+function useMedia(q) {
+  return useSyncExternalStore((cb) => { const m = window.matchMedia(q); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); }, () => window.matchMedia(q).matches, () => true);
+}
 function usePopover() {
   const [open, setOpen] = useState(false); const ref = useRef(null);
   useEffect(() => { const on = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); }; const esc = (e) => e.key === 'Escape' && setOpen(false); document.addEventListener('mousedown', on); document.addEventListener('keydown', esc); return () => { document.removeEventListener('mousedown', on); document.removeEventListener('keydown', esc); }; }, []);
@@ -45,6 +50,8 @@ export default function HeaderTools({ slot = 'all' }) {   // slot: 'search' (the
   const { data } = useEntities([...new Set([...search, ...notes].map((s) => s.entity))]);
   const navigate = useNavigate();
   const S = usePopover(); const N = usePopover(); const [q, setQ] = useState('');
+  const wide = useMedia('(min-width: 1280px)'); const [expanded, setExpanded] = useState(false); const [act, setAct] = useState(-1);
+  const inputRef = useRef(null); const listRef = useRef(null);
   const [recent, setRecent] = useState(() => load('recent', []));
   const [read, setRead] = useState(() => new Set(load('read', [])));
   const groups = useMemo(() => {
@@ -57,41 +64,71 @@ export default function HeaderTools({ slot = 'all' }) {   // slot: 'search' (the
   const byLabel = useMemo(() => { const m = new Map(); for (const it of items) m.set(it.s.label, (m.get(it.s.label) ?? 0) + 1); return [...m.entries()]; }, [items]);
   const today = unread.filter((it) => { const d = toDate(it.r[it.s.date]); return d && (isToday(d) || (it.s.age === 'due' && d < new Date())); });
   const earlier = unread.filter((it) => !today.includes(it));
-  const pick = (s, r) => { S.setOpen(false); setQ(''); const ent = ENTITIES[s.entity]; const entry = { label: s.label, title: titleOf(r, ent, s), sub: subtitleOf(r, ent, s), link: linkFor(s, r) }; const next = [entry, ...recent.filter((x) => x.link !== entry.link)].slice(0, 6); setRecent(next); save('recent', next); navigate(entry.link); };
+  const closeSearch = () => { S.setOpen(false); setExpanded(false); setAct(-1); };
+  const pick = (s, r) => { closeSearch(); setQ(''); const ent = ENTITIES[s.entity]; const entry = { label: s.label, title: titleOf(r, ent, s), sub: subtitleOf(r, ent, s), link: linkFor(s, r) }; const next = [entry, ...recent.filter((x) => x.link !== entry.link)].slice(0, 6); setRecent(next); save('recent', next); navigate(entry.link); };
   const markAll = () => { const n = new Set([...read, ...items.map((it) => it.key)]); setRead(n); save('read', [...n]); };
+  // One flat list of the rows on show (results, or the recent ones) — the arrow keys walk it, Enter opens the lit one.
+  const flat = useMemo(() => (q.trim().length >= 2 ? groups.flatMap((g) => g.rows.map((r) => ({ s: g.s, r }))) : recent.map((e) => ({ e }))), [q, groups, recent]);
+  useEffect(() => { setAct(-1); }, [q]);
+  useEffect(() => { if (act >= 0) listRef.current?.querySelector(`[data-idx='${act}']`)?.scrollIntoView({ block: 'nearest' }); }, [act]);
+  useEffect(() => { if (expanded) inputRef.current?.focus(); }, [expanded]);
   useEffect(() => {
     if (!showSearch) return;   // only the instance that renders the search listens for Ctrl-K
-    const onKey = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); S.setOpen((o) => !o); } if (e.key === 'Escape') { S.setOpen(false); N.setOpen(false); } };
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); S.setOpen(true); if (wide) inputRef.current?.focus(); else setExpanded(true); }
+      if (e.key === 'Escape') { closeSearch(); N.setOpen(false); }
+    };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-  }, [showSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showSearch, wide]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openFlat = (it) => { if (it.s) pick(it.s, it.r); else { closeSearch(); navigate(it.e.link); } };
+  const onInputKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); S.setOpen(true); setAct((a) => (flat.length ? (a + 1) % flat.length : -1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setAct((a) => (flat.length ? (a <= 0 ? flat.length - 1 : a - 1) : -1)); }
+    else if (e.key === 'Enter' && flat.length) { e.preventDefault(); openFlat(flat[act >= 0 ? act : 0]); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeSearch(); inputRef.current?.blur(); }
+  };
 
   const showLang = slot !== 'search' && LANGUAGES.length > 1;
   if (!showSearch && !showNotes && !showLang) return null;
-  const Row = ({ s, r }) => { const ent = ENTITIES[s.entity]; return (
-    <button onClick={() => pick(s, r)} className="no-pill w-full text-left px-4 py-2 hover:bg-black/[0.03] flex items-center gap-3 rounded-none">
+  const rowCls = (i) => cn('no-pill w-full text-left px-4 py-2 hover:bg-surface-2 flex items-center gap-3 rounded-none', act === i && 'bg-surface-2');
+  const Row = ({ s, r, i }) => { const ent = ENTITIES[s.entity]; return (
+    <button onClick={() => pick(s, r)} onMouseEnter={() => setAct(i)} data-idx={i} className={rowCls(i)}>
       <span className="min-w-0"><span className="block text-[13px] font-medium text-ink truncate">{titleOf(r, ent, s)}</span><span className="block text-[12px] text-ink-3 truncate">{subtitleOf(r, ent, s) || r[ent?.id?.column]}</span></span>
     </button>); };
   return (
-    <div className="flex items-center gap-1.5">
+    <div className={cn('flex items-center gap-1.5', slot === 'search' && 'w-full')}>
       {showLang && <LanguageSwitch />}
       {showSearch && (
-        <div ref={S.ref} className="relative">
-          <Tooltip title={`${t('Search')} (Ctrl+K)`}><button onClick={() => S.setOpen(!S.open)} aria-label={t('Search')} data-os-global-search className="no-pill w-10 h-10 rounded-[var(--r-8)] flex items-center justify-center text-ink-2 hover:bg-black/[0.04] hover:text-ink transition-colors"><Search className="w-[18px] h-[18px]" /></button></Tooltip>
-          {S.open && (
-            <div className="fixed sm:absolute left-2 right-2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 top-14 sm:top-12 sm:w-[420px] bg-white rounded-[var(--r-10)] shadow-overlay border border-surface-border z-50 overflow-hidden" data-os-popover>
-              <div className="p-3 border-b border-surface-border flex items-center gap-2"><Search className="w-4 h-4 text-ink-3" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={HEADER.search_placeholder ?? 'Search leads, quotations, phone, city…'} aria-label="Search" className="flex-1 outline-none text-[14px] bg-transparent" style={{ borderRadius: 0, minHeight: 0 }} />{q ? <Tooltip title={t('Clear')}><button onClick={() => setQ('')} aria-label={t('Clear')} className="no-pill"><X className="w-4 h-4 text-ink-3" /></button></Tooltip> : <kbd className="text-[11px] text-ink-3 border border-surface-border rounded px-1.5 py-0.5 font-mono">Ctrl K</kbd>}</div>
-              <div className="max-h-[60vh] overflow-y-auto custom-scrollbar py-1">
-                {groups.map((g) => (
+        <div ref={S.ref} data-os-search-root {...(S.open ? { 'data-os-popover': '' } : {})}
+          className={cn(wide ? 'relative w-full' : expanded ? 'absolute left-0 right-0 top-0 h-[56px] z-30 flex items-center gap-2 px-4 bg-surface border-b border-surface-border' : 'relative shrink-0')}>
+          {!wide && !expanded
+            ? <button type="button" onClick={() => { setExpanded(true); S.setOpen(true); }} aria-label={t('Search')} data-os-global-search className="no-pill w-10 h-10 rounded-[var(--r-8)] flex items-center justify-center text-ink-2 hover:bg-surface-2 hover:text-ink transition-colors"><Search className="w-[18px] h-[18px]" aria-hidden /></button>
+            : (
+              <>
+                <div className="os-search-box flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-ink-3 shrink-0" aria-hidden />
+                  <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); S.setOpen(true); }} onFocus={() => S.setOpen(true)} onKeyDown={onInputKey} data-os-global-search
+                    type="text" role="combobox" aria-expanded={S.open} aria-autocomplete="list" autoComplete="off" spellCheck={false}
+                    placeholder={HEADER.search_placeholder ?? t('Search leads, quotations, phone, city…')} aria-label={t('Search')} className="os-search-input" />
+                  {q && <button type="button" onClick={() => { setQ(''); inputRef.current?.focus(); }} aria-label={t('Clear')} className="no-pill os-search-clear"><X className="w-3.5 h-3.5" aria-hidden /></button>}
+                </div>
+                {!wide && <button type="button" onClick={() => { setQ(''); closeSearch(); }} aria-label={t('Close search')} className="no-pill w-10 h-10 shrink-0 rounded-[var(--r-8)] flex items-center justify-center text-ink-2 hover:bg-surface-2"><X className="w-[18px] h-[18px]" aria-hidden /></button>}
+              </>
+            )}
+          {S.open && (wide || expanded) && (
+            <div className={cn('absolute top-full mt-1.5 bg-surface rounded-[var(--r-10)] shadow-overlay border border-surface-border z-50 overflow-hidden', wide ? 'left-0 right-0' : 'left-3 right-3')}>
+              <div ref={listRef} role="listbox" className="max-h-[60vh] overflow-y-auto custom-scrollbar py-1">
+                {(() => { let i = -1; return groups.map((g) => (
                   <div key={g.s.label} data-os-search-group={g.s.label}>
                     <p className="px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3">{g.s.label} · {g.rows.length}</p>
-                    {g.rows.map((r, i) => <Row key={i} s={g.s} r={r} />)}
+                    {g.rows.map((r, k) => <Row key={k} s={g.s} r={r} i={++i} />)}
                   </div>
-                ))}
+                )); })()}
                 {q.trim().length >= 2 && !groups.length && <p className="px-4 py-6 text-[13px] text-ink-3">No matches for "{q}". Try a name, company, phone, city or machine.</p>}
                 {q.trim().length < 2 && recent.length > 0 && (
                   <div data-os-search-recent>
                     <p className="px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3 flex items-center gap-1"><Clock className="w-3 h-3" /> Recent</p>
-                    {recent.map((e, i) => <button key={i} onClick={() => { S.setOpen(false); navigate(e.link); }} className="no-pill w-full text-left px-4 py-2 hover:bg-black/[0.03] flex items-center gap-3 rounded-none"><span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3 w-20 shrink-0 truncate">{e.label}</span><span className="min-w-0"><span className="block text-[13px] font-medium text-ink truncate">{e.title}</span>{e.sub && <span className="block text-[12px] text-ink-3 truncate">{e.sub}</span>}</span></button>)}
+                    {recent.map((e, i) => <button key={i} data-idx={i} onMouseEnter={() => setAct(i)} onClick={() => { closeSearch(); navigate(e.link); }} className={rowCls(i)}><span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3 w-20 shrink-0 truncate">{e.label}</span><span className="min-w-0"><span className="block text-[13px] font-medium text-ink truncate">{e.title}</span>{e.sub && <span className="block text-[12px] text-ink-3 truncate">{e.sub}</span>}</span></button>)}
                   </div>
                 )}
                 {q.trim().length < 2 && !recent.length && <p className="px-4 py-6 text-[12px] text-ink-3">Type at least two letters. Searches {search.map((s) => s.label.toLowerCase()).join(', ')} by {[...new Set(search.flatMap((s) => s.columns ?? []))].slice(0, 6).map((c) => humanize(c).toLowerCase()).join(', ')}.</p>}
@@ -106,7 +143,7 @@ export default function HeaderTools({ slot = 'all' }) {   // slot: 'search' (the
             <Bell className="w-[18px] h-[18px]" />{unread.length > 0 && <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-bad text-white text-[11px] font-semibold flex items-center justify-center tabular">{unread.length > 99 ? '99+' : unread.length}</span>}
           </button></Tooltip>
           {N.open && (
-            <div className="fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-14 sm:top-12 sm:w-[400px] bg-white rounded-[var(--r-10)] shadow-overlay border border-surface-border z-50 overflow-hidden" data-os-popover>
+            <div className="fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-14 sm:top-12 sm:w-[400px] bg-surface rounded-[var(--r-10)] shadow-overlay border border-surface-border z-50 overflow-hidden" data-os-popover>
               <div className="px-4 py-3 border-b border-surface-border flex items-center justify-between gap-2">
                 <div className="min-w-0"><p className="text-[13px] font-semibold text-ink">Needs attention · {unread.length}</p><p className="text-[12px] text-ink-3 truncate">{byLabel.map(([l, n]) => <span key={l} data-os-note-label={l} data-os-note-label-count={n} data-os-note-metric={notes.find((s) => s.label === l)?.metric}>{l} {n}</span>).reduce((acc, el, i) => (i ? [...acc, ' · ', el] : [el]), [])}</p></div>
                 {unread.length > 0 && <button onClick={markAll} className="no-pill text-[12px] font-medium text-primary-600 hover:underline shrink-0" data-os-mark-read>Mark all read</button>}

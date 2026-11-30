@@ -42,3 +42,6 @@ Decisions taken with the owner the same day:
 12. RULES — no duplicate components, no mock data, no CSS hacks, no placeholders, no claims without verification.
 13. DELIVERABLES — issues found · changes by page/subject · shared components updated · functional tests · responsive tests ·
    build/lint/type-check · remaining issues.
+
+## Owner change to item 1 (30 Nov 2026)
+Move the global search bar to the exact horizontal centre of the top header on every page: still an inline input (no popup / modal), results dropdown anchored under it, same search functionality, no overlap with the title or the header actions, responsive and consistently positioned whatever the title length.

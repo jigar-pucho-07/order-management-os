@@ -2,11 +2,15 @@
 // the sidebar shell is 240 / 68px, the rail shell is 64px plus its panel when one is open, so the layout
 // measures the <aside> instead of assuming a number. Gutters follow design.density (--page-gutter).
 import { useLocation } from '../lib/router';
-import { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useLayoutEffect } from 'react';
 import Sidebar from '../components/Sidebar';
 import { DESIGN } from '../config/design';
 import Header from '../components/Header';
 import { PoweredBy } from '../components/BrandMark';
+
+/** { wired, total, unwired[] } — which Studio flows have a webhook URL (lib/flows.ts wiring()); read by Settings (the header carries no chip). */
+const WiringContext = createContext(null);
+export const useWiring = () => useContext(WiringContext);
 
 function useShellWidth() {
   const [w, setW] = useState(0);
@@ -38,14 +42,17 @@ export default function DashboardLayout({ children, wiring }) {
   useEffect(() => { const el = document.documentElement; el.classList.add('os-app'); el.dataset.tone = DESIGN.tone || 'pucho'; return () => { el.classList.remove('os-app'); }; }, []);
   return (
     <div className="flex h-screen app-canvas overflow-hidden font-sans text-text-primary">
+      <WiringContext.Provider value={wiring ?? null}>
       <Sidebar expanded={expanded} mobileOpen={mobileOpen} onToggle={() => setExpanded(!expanded)} onClose={() => setMobileOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden relative transition-[margin-left] duration-300" style={{ marginLeft: shellW }} data-os-content>
         <Header onMenuClick={() => setMobileOpen(true)} wiring={wiring} />
         <main ref={mainRef} className="flex-1 overflow-y-auto custom-scrollbar">
-          <div className="page-gutter pt-5 pb-20 w-full">{children}</div>   {/* pb-20: the fixed badge never sits on the last row */}
+          <div className="page-gutter pt-5 pb-6 w-full">{children}</div>
+          {/* the badge sits at the end of the scrolling content (never fixed over a button) */}
+          <div className="page-gutter pb-5 flex justify-end"><PoweredBy className="!static !inset-auto" /></div>
         </main>
       </div>
-      <PoweredBy />
+      </WiringContext.Provider>
     </div>
   );
 }

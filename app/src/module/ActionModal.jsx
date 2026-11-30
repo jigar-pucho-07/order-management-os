@@ -54,7 +54,8 @@ export default function ActionModal({ spec, row: rowProp, open, onClose, data, o
       };
       let res;
       // A success line that promises a delivery ("the client has the update") is not said when the send was simulated.
-      const said = (r) => (r?.would_send ? `${spec.title} — saved` : (spec.success ?? `${spec.title} done`));
+      // Rule 8 without a header chip (owner, 30 Nov 2026): the toast itself says it was simulated, and what did not happen.
+      const said = (r) => (r?.would_send ? `${spec.title} — saved. Simulated: ${r.would_send.channel} not sent (workflow not connected)` : r?.simulated ? `${spec.success ?? `${spec.title} done`} — simulated: workflow not connected, saved in this app only` : (spec.success ?? `${spec.title} done`));
       if (bulkRows) { for (const r of bulkRows) res = await one(r); toast.success(`${said(res)} — ${bulkRows.length} records`); }
       else { res = await one(row); toast.success(said(res)); }
       // A simulated send shows the exact words it WOULD have sent — labelled, never presented as delivered (rule 8).

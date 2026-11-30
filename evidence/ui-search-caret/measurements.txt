@@ -1,0 +1,11 @@
+light 1440 /orders: {'tag': 'same', 'active': True, 'caret': 'rgb(20, 20, 19)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+light 1440 /customers: {'tag': 'same', 'active': True, 'caret': 'rgb(20, 20, 19)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+light 1440 /calls: {'tag': 'same', 'active': True, 'caret': 'rgb(20, 20, 19)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+light 390 /orders: {'tag': 'same', 'active': True, 'caret': 'rgb(20, 20, 19)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+light 390 /team: {'tag': 'same', 'active': True, 'caret': 'rgb(20, 20, 19)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+dark 1440 /orders: {'tag': 'same', 'active': True, 'caret': 'rgb(247, 246, 243)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+dark 1440 /customers: {'tag': 'same', 'active': True, 'caret': 'rgb(247, 246, 243)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+dark 1440 /calls: {'tag': 'same', 'active': True, 'caret': 'rgb(247, 246, 243)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+dark 390 /orders: {'tag': 'same', 'active': True, 'caret': 'rgb(247, 246, 243)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+dark 390 /team: {'tag': 'same', 'active': True, 'caret': 'rgb(247, 246, 243)', 'topIsInput': True, 'val': 'Roh', 'sel': 3, 'ddBelow': True} OK
+FAIL 0
