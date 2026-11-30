@@ -1,0 +1,70 @@
+{
+  "os": "pucho-order-os",
+  "built": "2026-11-30T16:03:19",
+  "checks": {
+    "typecheck": "pass",
+    "zip": {
+      "files": 181,
+      "mb": 0.77,
+      "no_env": true,
+      "no_build_output": true,
+      "dockerfile_expose_80": true,
+      "demo_users_in_zip": true,
+      "links_skipped": 0
+    },
+    "docker_build": "not run (docker is not on PATH)",
+    "secrets": {
+      "fresh": [
+        "AUTH_PEPPER",
+        "INBOUND_TOKEN"
+      ],
+      "kept": [],
+      "given": [],
+      "differ_from_dev": true
+    },
+    "env": {
+      "file": "pucho-order-os.env",
+      "verified": true,
+      "keys": 14,
+      "webhook_flows": 1,
+      "providers": 0,
+      "encrypted_keys": false
+    },
+    "db": {
+      "schema": "pucho-order-os-schema.sql",
+      "demo": "pucho-order-os-DEMO-ONLY-db.sql",
+      "demo_rows": 93,
+      "demo_logins": 0,
+      "temporary_admin": true,
+      "rls_statements": 0
+    },
+    "flows": {
+      "count": 2,
+      "pucho_studio_format": true,
+      "files": {
+        "Pucho Order OS - DELIVERY.json": {
+          "flow": "DELIVERY",
+          "trigger": "app"
+        },
+        "Pucho Order OS - SEED_DATA.json": {
+          "flow": "SEED_DATA",
+          "trigger": "other"
+        }
+      },
+      "inbound_token_filled": true,
+      "app_flows_read_the_call": [
+        "Pucho Order OS - DELIVERY.json"
+      ],
+      "app_url_filled": false,
+      "still_set_in_studio": {
+        "Pucho Order OS - DELIVERY.json": [
+          "SET_IN_STUDIO_TEMPLATE_ID_DELIVER",
+          "SET_IN_STUDIO_WHATSAPP_ACCOUNT_ID"
+        ],
+        "Pucho Order OS - SEED_DATA.json": [
+          "SET_IN_STUDIO_APP_URL"
+        ]
+      }
+    }
+  }
+}
