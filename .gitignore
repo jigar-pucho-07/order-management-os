@@ -20,3 +20,7 @@ app/next-env.d.ts
 
 # security round 1 (SA-15): local-only dev database role script — never committed
 scripts-local/create_dev_role.sql
+
+# local server logs from browser test runs
+evidence/server-*.log
+evidence/build.log
