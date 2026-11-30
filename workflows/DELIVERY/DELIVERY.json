@@ -2,7 +2,7 @@
   "created": "1700000000000",
   "updated": "1700000000000",
   "name": "Pucho Order OS - DELIVERY",
-  "description": "Pucho Order OS · DELIVERY: one flow, router on action (deliver, ready); input = the action's payload fields (Delivered_By, Order_ID, To); rules in CODE nodes; writes through the app's /api/data; every path ends in a Return.",
+  "description": "Pucho Order OS · DELIVERY (called by the app): constants (code) → save the order (PATCH, every answer is data) → decide (code) → router: delivered → review template → Review_Sent Yes · ready · refused → Error activity · unknown action → 400. Save before send; no step continues on failure. No AI step. Built by tools/build_order_flows.py (not by build_flows.py).",
   "tags": [],
   "pieces": [
     "@puchoaistudio/tool-webhook",
@@ -51,7 +51,6 @@
         "valid": true,
         "settings": {
           "input": {
-            "trigger": "{{trigger}}",
             "body": "{{trigger['body']}}",
             "app_url": "{{trigger['body']['app_url']}}",
             "inbound_token": "{{trigger['body']['inbound_token']}}",
@@ -59,7 +58,7 @@
           },
           "sampleData": {},
           "sourceCode": {
-            "code": "// @ts-nocheck\nexport const code = async (inputs) => {\n  const C = {\n    \"app_url\": \"{{trigger['body']['app_url']}}\",\n    \"inbound_token\": \"{{trigger['body']['inbound_token']}}\",\n    \"company_name\": \"{{trigger['body']['company_name']}}\",\n    \"flow\": \"DELIVERY\",\n    \"brand_tone\": \"formal, precise, courteous\",\n    \"brand_signature\": \"\",\n    \"followup_days\": [\n      2,\n      5,\n      10\n    ],\n    \"quote_validity_days\": 30,\n    \"same_day_quote_hours\": 8,\n    \"default_owner\": \"\",\n    \"own_domain\": \"\",\n    \"quote_series\": \"SMT/Q\",\n    \"catalogue\": [],\n    \"options\": [],\n    \"owners\": [],\n    \"whatsapp_account_id\": \"SET_IN_STUDIO_WHATSAPP_ACCOUNT_ID\",\n    \"whatsapp_templates\": {\n      \"deliver\": \"SET_IN_STUDIO_TEMPLATE_ID_DELIVER\"\n    },\n    \"whatsapp_template_names\": {\n      \"deliver\": \"order_review_request\"\n    },\n    \"review_link\": \"https://g.page/r/spice-route-kitchen-pune/review\"\n  };\n  // v5.1: the app sends app_url, inbound_token and company_name with every call (the step's inputs, from the trigger body)\n  C.app_url = String(inputs.app_url || '').replace(/\\/+$/, ''); C.inbound_token = String(inputs.inbound_token || ''); C.company_name = String(inputs.company_name || '');\n  if (!C.brand_signature) C.brand_signature = 'For ' + C.company_name;\n  C.today = new Date().toISOString(); C.year = new Date().getFullYear();\n  C.catalogue_text = C.catalogue.map(c => c.code + ' = ' + c.name + (c.product_line ? ' (' + c.product_line + ')' : '')).join('; ');\n  C.options_for_model = (C.options || []).filter(o => o.model === ((inputs.body || {}).Model_Code || '')).map(o => o.code + ' = ' + o.description).join('; ');\n  return C;\n};",
+            "code": "// @ts-nocheck\n// lib: app/src/custom/flows/order-flow-lib.js (copied verbatim by tools/build_order_flows.py — edit the library, never this copy)\n// order-flow-lib.js — the rules of the three custom flows ORDER_INTAKE, CALL_RESULT and DELIVERY (method/ai-pipeline.md, the custom flow path).\n// Plain JS, no imports, no I/O: tools/build_order_flows.py copies this file verbatim (between the lib-start and lib-end markers) into every\n// CODE step that needs it, and tests/order_flows.test.mjs tests it directly. Rule zero: no AI anywhere — every mapping is code.\n// Failure model (new Pucho Studio, 30 Nov 2026): no step runs with \"continue on failure\" (the new Studio draws it as a Success /\n// Failure split with an EMPTY Failure side that ends the run). Every http step uses failureMode 'continue_all' instead: every answer,\n// 4xx / 5xx included, is the step's output {status, headers, body} — stepOk / rowsOf below read that shape (2xx = success).\n// The Website normaliser follows the n8n \"Normalize Website Order\" node; the Zomato and Swiggy field paths are the n8n's ASSUMED\n// partner shapes (not verified against a live partner payload — gap G1 in os.yaml).\n\nconst CHANNELS = ['Website', 'Zomato', 'Swiggy'];\nconst REF_PREFIX = { Website: 'WEB-', Zomato: 'ZOM-', Swiggy: 'SWG-' };\nconst CANCEL_REASON = 'Customer did not confirm on the call';\nconst CALL_LANGUAGE = 'hi-IN';\n\nconst str = (v) => (v === undefined || v === null ? '' : String(v)).trim();\nconst obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});\n\n// ── security round 1 (docs/security-audit.md SA-01, SA-02, SA-06, SA-12) ──\n/** Caps on caller text (SA-06): a WhatsApp line or an order cell never carries more than this. More than `items` lines, or a body\n *  over `body` characters, is refused. */\nconst LIMITS = { name: 80, item: 60, items: 30, address: 200, ref: 60, body: 16384 };\n/** Only an Indian mobile number is called (SA-01): +91 / 91 / nothing, then 10 digits starting 6-9. */\nconst INDIAN_MOBILE = /^(\\+?91)?[6-9]\\d{9}$/;\n/** Caller text -> one line: control characters, newlines and the Unicode line / paragraph separators become one space; capped. */\nfunction clean(v, max) {\n  return str(v).replace(/[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+/g, ' ').replace(/\\s{2,}/g, ' ').trim().slice(0, max);\n}\n/** Compare a presented secret with the expected one without stopping at the first different character (constant-time-ish). */\nfunction safeEqual(given, expected) {\n  const a = String(given ?? ''), b = String(expected ?? '');\n  let d = a.length ^ b.length;\n  for (let i = 0; i < b.length; i++) d |= (a.charCodeAt(i) || 0) ^ b.charCodeAt(i);\n  return d === 0 && b.length > 0;\n}\n/** A key or secret counts only when someone set it: a SET_IN_STUDIO_* placeholder or anything under 16 characters is CLOSED. */\nfunction configured(secret) { const v = str(secret); return v.length >= 16 && !/^SET_IN_STUDIO/i.test(v); }\nconst headerOf = (h, name) => { const o = obj(h); const k = Object.keys(o).find((x) => x.toLowerCase() === name); return k ? str(o[k]) : ''; };\n\n/** SHA-256 and HMAC-SHA256 in plain JS (FIPS 180-4, RFC 2104): Studio's CODE step has no `node:crypto` import (packageJson is {}),\n *  so the callback token is computed here; tests/order_flows.test.mjs checks both against node:crypto. Input: a string (UTF-8). */\nconst utf8 = (s) => {\n  const out = [];\n  for (const ch of String(s)) {\n    const c = ch.codePointAt(0);\n    if (c < 0x80) out.push(c);\n    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n  }\n  return out;\n};\nconst SHA_K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,\n  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,\n  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,\n  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];\nfunction sha256Bytes(bytes) {\n  const m = bytes.slice(); const bits = bytes.length * 8;\n  m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n  for (let i = 7; i >= 0; i--) m.push(Math.floor(bits / 2 ** (8 * i)) & 0xff);\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n  for (let o = 0; o < m.length; o += 64) {\n    for (let i = 0; i < 16; i++) W[i] = ((m[o + 4 * i] << 24) | (m[o + 4 * i + 1] << 16) | (m[o + 4 * i + 2] << 8) | m[o + 4 * i + 3]) | 0;\n    for (let i = 16; i < 64; i++) {\n      const s0 = rotr(W[i - 15], 7) ^ rotr(W[i - 15], 18) ^ (W[i - 15] >>> 3); const s1 = rotr(W[i - 2], 17) ^ rotr(W[i - 2], 19) ^ (W[i - 2] >>> 10);\n      W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let i = 0; i < 64; i++) {\n      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0;\n      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  const out = []; for (const x of H) out.push((x >>> 24) & 0xff, (x >>> 16) & 0xff, (x >>> 8) & 0xff, x & 0xff); return out;\n}\nconst hex = (bytes) => bytes.map((b) => b.toString(16).padStart(2, '0')).join('');\nfunction sha256Hex(message) { return hex(sha256Bytes(utf8(message))); }\nfunction hmacSha256Hex(key, message) {\n  let k = utf8(key); if (k.length > 64) k = sha256Bytes(k);\n  while (k.length < 64) k.push(0);\n  const inner = sha256Bytes(k.map((b) => b ^ 0x36).concat(utf8(message)));\n  return hex(sha256Bytes(k.map((b) => b ^ 0x5c).concat(inner)));\n}\n/** SA-02: the per-order callback token. Over Channel|Channel_Order_Ref - unique per order (the app's unique_together) and known\n *  before the app numbers the order, so ORDER_INTAKE needs no extra step between the insert and the bridge call (<= 14 steps). */\nfunction callbackToken(secret, channel, ref) { return hmacSha256Hex(str(secret), `${str(channel)}|${str(ref)}`); }\n\n/** \"+91 98220-11245\", \"09822011245\", \"919822011245\", \"9822011245\" → \"+919822011245\"; anything else: \"+<digits>\" (8–15) or \"\". */\nfunction normalisePhone(raw) {\n  const d = str(raw).replace(/[^\\d+]/g, '').replace(/(?!^)\\+/g, '');\n  const digits = d.replace(/^\\+/, '');\n  if (/^[6-9]\\d{9}$/.test(digits)) return '+91' + digits;\n  if (/^0[6-9]\\d{9}$/.test(digits)) return '+91' + digits.slice(1);\n  if (/^91[6-9]\\d{9}$/.test(digits)) return '+' + digits;\n  return /^\\d{8,15}$/.test(digits) ? '+' + digits : '';\n}\n\n/** \"₹1,234.50\", \"Rs 786\", 459 → a number ≥ 0 (0 when not a number, as the n8n's `|| 0`). */\nfunction toAmount(raw) {\n  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : 0;\n  const n = Number(str(raw).replace(/₹|rs\\.?|inr/gi, '').replace(/,/g, '').trim());\n  return Number.isFinite(n) && n >= 0 ? n : 0;\n}\n\n/** The channel: body.channel (or body.source), else ?channel=, else the payload's shape (Zomato / Swiggy keys ASSUMED). */\nfunction detectChannel(body, query) {\n  const b = obj(body);\n  const said = str(b.channel || b.source || obj(query).channel).toLowerCase();\n  const hit = CHANNELS.find((c) => said === c.toLowerCase() || said.startsWith(c.toLowerCase().slice(0, 3)));\n  if (hit) return hit;\n  const o = obj(b.order); const x = Object.keys(o).length ? o : b; const cu = obj(x.customer);\n  if (x.order_items || x.grand_total !== undefined || cu.contact_number) return 'Swiggy';\n  if (Object.keys(o).length || x.order_total !== undefined || cu.mobile) return 'Zomato';\n  return 'Website';\n}\n\nconst summary = (items, qtyKeys, nameKeys) => (Array.isArray(items) ? items : [])\n  .map((i) => { const it = obj(i); const q = clean(qtyKeys.map((k) => it[k]).find((v) => v) || 1, 6); const n = clean(nameKeys.map((k) => it[k]).find((v) => v) || 'Item', LIMITS.item) || 'Item'; return `${q}x ${n}`; })\n  .join(', ');\n/** The raw item lines of a channel's payload (counted by prepareIntake: none, or more than LIMITS.items, is refused). */\nfunction itemsOf(channel, body) {\n  const b = obj(body); if (channel === 'Website') return Array.isArray(b.items) ? b.items : [];\n  const o = Object.keys(obj(b.order)).length ? obj(b.order) : b; const it = channel === 'Zomato' ? o.items : (o.items || o.order_items);\n  return Array.isArray(it) ? it : [];\n}\n/** The channel's own order id as sent ('' when missing - a Zomato / Swiggy order without one is refused: SA-12). */\nfunction channelRef(channel, body) {\n  const b = obj(body); if (channel === 'Website') return clean(b.order_id, LIMITS.ref);\n  const o = Object.keys(obj(b.order)).length ? obj(b.order) : b;\n  return clean(channel === 'Zomato' ? (o.id || o.order_id) : (o.order_id || o.id), LIMITS.ref);\n}\n\n/** The n8n's three Normalize Code nodes → {order_id, source, customer_name, customer_phone, items_summary, total_amount, delivery_address}. */\nfunction normaliseOrder(channel, body, now = Date.now()) {\n  const b = obj(body);\n  if (channel === 'Website') {\n    return { order_id: clean(b.order_id, LIMITS.ref) || REF_PREFIX.Website + now, source: 'Website', customer_name: clean(b.customer_name, LIMITS.name), customer_phone: clean(b.customer_phone, 40),\n      items_summary: summary(b.items, ['qty', 'quantity'], ['name']), total_amount: b.total_amount || 0, delivery_address: clean(b.delivery_address, LIMITS.address) };\n  }\n  const o = Object.keys(obj(b.order)).length ? obj(b.order) : b; const cu = obj(o.customer);\n  if (channel === 'Zomato') {\n    return { order_id: clean(o.id || o.order_id, LIMITS.ref) || REF_PREFIX.Zomato + now, source: 'Zomato', customer_name: clean(cu.name, LIMITS.name), customer_phone: clean(cu.phone || cu.mobile, 40),\n      items_summary: summary(o.items, ['quantity'], ['name', 'item_name']), total_amount: o.order_total || o.total || 0, delivery_address: clean(o.delivery_address || cu.address, LIMITS.address) };\n  }\n  return { order_id: clean(o.order_id || o.id, LIMITS.ref) || REF_PREFIX.Swiggy + now, source: 'Swiggy', customer_name: clean(cu.name, LIMITS.name), customer_phone: clean(cu.phone || cu.contact_number, 40),\n    items_summary: summary(o.items || o.order_items, ['quantity'], ['name', 'item_name']), total_amount: o.total_amount || o.grand_total || 0, delivery_address: clean(o.delivery_address || cu.address, LIMITS.address) };\n}\n\n/** The orders row (Title_Case columns). Order_ID is sent blank: the app numbers it (ORD-<year>-nnnn) and answers with it. */\nfunction orderRow(n, nowIso = new Date().toISOString()) {\n  return { Order_ID: '', Placed_At: nowIso, Channel: n.source, Channel_Order_Ref: clean(n.order_id, LIMITS.ref), Customer_Name: clean(n.customer_name, LIMITS.name),\n    Customer_Phone: normalisePhone(n.customer_phone), Items_Summary: n.items_summary, Total_INR: toAmount(n.total_amount),\n    Delivery_Address: clean(n.delivery_address, LIMITS.address), Status: 'New', Review_Sent: 'No' };\n}\n\nconst BLANK_ORDER = { Order_ID: '', Placed_At: '', Channel: '', Channel_Order_Ref: '', Customer_Name: '', Customer_Phone: '', Items_Summary: '', Total_INR: 0,\n  Delivery_Address: '', Status: '', Review_Sent: '' };\n/** ORDER_INTAKE step_prepare. The channel's shared key is checked FIRST (header X-Order-Key or body.key, against constants\n *  intake_keys.<channel>; a placeholder key is closed): on a mismatch it returns at once - verdict 'unauthorised', every field blank and\n *  NO inbound token, so the order insert reaches the app without a token (403, nothing written) and the router answers 401. Then the\n *  order must be small, have a phone and items, and (Zomato / Swiggy) the channel's order id - else verdict 'invalid' (400, nothing\n *  written). Only an Indian mobile is called, and only when the callback secret is set: otherwise `bridge_url` is '' (the http step\n *  sends nothing) and `call_note` says why. `callback` is the CALL_RESULT URL signed for this order (SA-02). */\nfunction prepareIntake({ body, query, headers, team, teamNote = '', keys, token, bridgeUrl, callbackUrl, callbackSecret, now = Date.now() }) {\n  const channel = detectChannel(body, query);\n  const expected = str(obj(keys)[channel.toLowerCase()]); const given = headerOf(headers, 'x-order-key') || str(obj(body).key);\n  const out = (verdict, error, row = {}, extra = {}) => ({ verdict, error, ...BLANK_ORDER, ...row, inbound_token: verdict === 'ok' ? str(token) : '',\n    owner_to: '', kitchen_to: '', alerts: 'no', alert_note: '', summary: '', callable: 'no', call_note: '', bridge_url: '', callback: '', ...extra });\n  if (!configured(expected) || !safeEqual(given, expected)) return out('unauthorised', 'unauthorised');\n  let size = Infinity; try { size = JSON.stringify(body ?? {}).length; } catch { /* unserialisable: refused */ }\n  if (size > LIMITS.body) return out('invalid', `order body too large (over ${LIMITS.body} characters)`);\n  const row = orderRow(normaliseOrder(channel, body, now), new Date(now).toISOString()); const count = itemsOf(channel, body).length;\n  const error = !row.Customer_Phone ? 'customer phone is required' : !count ? 'items are required' : count > LIMITS.items ? `more than ${LIMITS.items} items`\n    : channel !== 'Website' && !channelRef(channel, body) ? `the ${channel} order id is required` : '';\n  if (error) return out('invalid', error);\n  const owner = recipient(team, 'Owner'), kitchen = recipient(team, 'Kitchen');\n  // both alerts or none: a send with an empty `to` fails, and a failed send now ends the run (the sends are the LAST steps)\n  const missing = [kitchen.to ? '' : 'Kitchen', owner.to ? '' : 'Owner'].filter(Boolean);\n  const alert_note = missing.length ? `no active ${missing.join(' / ')} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}` : '';\n  const call_note = !INDIAN_MOBILE.test(row.Customer_Phone) ? 'the phone is not an Indian mobile number'\n    : !configured(callbackSecret) ? 'callback_secret is not set in the flow constants' : '';\n  const base = str(callbackUrl);\n  const callback = `${base}${base.includes('?') ? '&' : '?'}ch=${encodeURIComponent(row.Channel)}&ref=${encodeURIComponent(row.Channel_Order_Ref)}&t=${callbackToken(callbackSecret, row.Channel, row.Channel_Order_Ref)}`;\n  const summaryText = `${row.Channel} ${row.Channel_Order_Ref} · ${row.Customer_Name || 'no name'} · ${row.Customer_Phone} · Rs ${row.Total_INR}`;\n  return out('ok', '', row, { owner_to: owner.to, kitchen_to: kitchen.to, alerts: missing.length ? 'no' : 'yes', alert_note, summary: summaryText, callable: call_note ? 'no' : 'yes', call_note,\n    bridge_url: call_note ? '' : str(bridgeUrl), callback: call_note ? '' : callback });\n}\n\n/** Team rows (GET /api/data/team) → the alert recipient for a role: Active Yes, Order_Alerts Yes, a WhatsApp number. First match wins. */\nfunction recipient(team, role) {\n  const rows = (Array.isArray(team) ? team : []).map(obj).filter((r) => str(r.Role).toLowerCase() === role.toLowerCase()\n    && str(r.Active).toLowerCase() === 'yes' && str(r.Order_Alerts).toLowerCase() === 'yes' && normalisePhone(r.WhatsApp));\n  return { to: rows.length ? normalisePhone(rows[0].WhatsApp) : '', name: rows.length ? str(rows[0].Name) : '', count: rows.length };\n}\n\nconst hasStatus = (o) => !!o && typeof o === 'object' && ('status' in o || 'statusCode' in o);\nconst is2xx = (o) => { const n = Number(o.status ?? o.statusCode); return Number.isFinite(n) && n >= 200 && n < 300; };\n/** The rows of an http answer {status, headers, body} (failureMode continue_all): the app answers GET / POST / PATCH with an array\n *  (POST with skip_invalid: {rows}). A non-2xx answer has NO rows - its body is an error, never data (a failed team read = no\n *  recipients, a failed orders read = order unknown). */\nfunction rowsOf(res) {\n  if (hasStatus(res) && !is2xx(res)) return [];\n  const b = obj(res).body;\n  return Array.isArray(b) ? b : Array.isArray(obj(b).rows) ? obj(b).rows : [];\n}\n\n/** Did a step succeed? An http answer (continue_all) succeeded when its status is 2xx; a piece output without a status (pucho-whatsapp)\n *  succeeded unless it carries error / errorMessage / success false. No answer at all is a failure. */\nfunction stepOk(out) {\n  if (out === undefined || out === null || out === '') return false;\n  if (typeof out !== 'object') return true;\n  if (out.error || out.errorMessage || out.success === false) return false;\n  return hasStatus(out) ? is2xx(out) : true;\n}\n/** Why a step failed, in one short line: \"HTTP 400: Status: cannot move from New to Delivered\" ('' when it succeeded). */\nfunction stepError(out) {\n  if (stepOk(out)) return '';\n  const o = obj(out); const e = o.error ?? o.errorMessage;\n  if (e) return str(typeof e === 'object' ? (e.message || JSON.stringify(e)) : e).slice(0, 300);\n  if (!hasStatus(o)) return 'no answer';\n  const b = o.body; const bo = obj(b);\n  const why = Object.keys(obj(bo.errors)).length ? Object.entries(bo.errors).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' · ')\n    : str(bo.error || bo.message || (typeof b === 'string' ? b : ''));\n  return clean(`HTTP ${o.status ?? o.statusCode}${why ? ': ' + why : ''}`, 300);\n}\n\n/** One call row per order, with an id the flows can both compute: CALL-ORD-2026-0412 is the call for ORD-2026-0412. A retry\n *  of the same call is a 409, never a second row; CALL_RESULT patches it without reading the calls table. */\nfunction callIdFor(orderId) { return str(orderId) ? 'CALL-' + str(orderId) : ''; }\n\n// ── WhatsApp texts: the n8n's wording, filled from the row the app wrote (the builder writes the same text into the step's box;\n// tests check the sent text equals these) ──\nfunction ownerNewOrderText(r) {\n  return `New Order Received\\nOrder ID: ${r.Order_ID} (ref ${r.Channel_Order_Ref})\\nSource: ${r.Channel}\\nCustomer: ${r.Customer_Name} (${r.Customer_Phone})\\n`\n    + `Items: ${r.Items_Summary}\\nTotal: Rs ${r.Total_INR}\\nAddress: ${r.Delivery_Address}\\n\\nCalling customer now for order confirmation.`;\n}\nfunction kitchenNewOrderText(r) {\n  return `New Order Incoming\\nOrder ID: ${r.Order_ID} (ref ${r.Channel_Order_Ref})\\nSource: ${r.Channel}\\nItems: ${r.Items_Summary}\\n\\n`\n    + 'Customer confirmation call in progress — wait for Start Preparing message before cooking.';\n}\nfunction kitchenConfirmedText(r) { return `Order Confirmed — Start Preparing Now\\nOrder ID: ${r.Order_ID}\\nItems: ${r.Items_Summary}`; }\nfunction ownerNotConfirmedText(r) {\n  return `Order Not Confirmed by Customer\\nOrder ID: ${r.Order_ID}\\nCustomer: ${r.Customer_Name}\\n\\nCustomer did not confirm on the call. Order marked cancelled — please review.`;\n}\n\n/** ORDER_INTAKE, after the bridge (or with no call) and BEFORE the WhatsApp sends: what to write next and the one activity row that\n *  says what happened. The sends are the flow's last steps, so the activity says \"WhatsApp alerts follow\" (a send that then fails ends\n *  the run; everything else is already saved, and a channel retry is a 409 -> duplicate). */\nfunction intakeOutcome({ order, bridge, skip = '', alerts = 'yes', alertNote = '' }) {\n  const o = obj(order); const ch = str(o.Channel) || 'channel'; const parts = []; const alertsOn = str(alerts) === 'yes';\n  let res;\n  if (str(skip)) {   // SA-01: no call was asked for (not an Indian mobile / no callback secret) - the order waits for a manual confirm\n    parts.push(`Sarvam bridge: not called - ${str(skip)}`);\n    res = { call_outcome: 'Failed', order_status: 'New', bridge: 'not requested', Level: 'Warning',\n      Event: `New ${ch} order logged - no confirmation call (${str(skip)}); confirm by hand` };\n  } else {\n    const ok = stepOk(bridge);\n    parts.push(ok ? `Sarvam bridge: HTTP ${obj(bridge).status ?? 'ok'}` : `Sarvam bridge: failed (${stepError(bridge)})`);\n    res = { call_outcome: ok ? 'Requested' : 'Failed', order_status: ok ? 'Calling' : 'New', bridge: ok ? 'requested' : 'failed', Level: ok ? 'Info' : 'Error',\n      Event: ok ? `New ${ch} order — confirmation call requested` : `New ${ch} order logged — confirmation call NOT requested; confirm by hand` };\n  }\n  parts.push(alertsOn ? 'WhatsApp alerts follow (kitchen, then owner)' : `WhatsApp alerts not sent — ${str(alertNote) || 'no recipients'}`);\n  if (!alertsOn && res.Level === 'Info') res.Level = 'Warning';\n  return { Call_ID: callIdFor(o.Order_ID), ...res, whatsapp: alertsOn ? 'sent' : 'not sent', Detail: parts.join(' · '), At: new Date().toISOString() };\n}\n\n/** \"true\" / \"yes\" / 1 → true · \"false\" / \"no\" / 0 → false · anything else → null (refused: a malformed callback never cancels an order). */\nfunction toConfirmed(v) {\n  if (v === true || v === false) return v;\n  const s = str(v).toLowerCase();\n  if (['true', 'yes', 'y', '1', 'confirmed'].includes(s)) return true;\n  if (['false', 'no', 'n', '0', 'not confirmed'].includes(s)) return false;\n  return null;\n}\n\n/** CALL_RESULT step_verify (SA-02), before any read: the callback URL ORDER_INTAKE gave the bridge carries ?ch=&ref=&t= with\n *  t = callbackToken(callback_secret, ch, ref). Wrong, missing or unconfigured -> verdict 'unauthorised' and NO inbound token, so the\n *  team / orders reads reach the app without one (403, nothing read) and the router answers 401. */\nfunction verifyCallback({ query, headers, secret, token }) {\n  const q = obj(query); const ch = clean(q.ch, 20); const ref = clean(q.ref, LIMITS.ref); const t = (str(q.t) || headerOf(headers, 'x-callback-token')).toLowerCase();\n  const ok = configured(secret) && !!ch && !!ref && safeEqual(t, callbackToken(secret, ch, ref));\n  return { verdict: ok ? 'ok' : 'unauthorised', inbound_token: ok ? str(token) : '', ch: ok ? ch : '', ref: ok ? ref : '' };\n}\n\n/** The order stages a call result may still move: only an order waiting on its confirmation call. */\nconst CALLABLE = ['New', 'Calling'];\n\n/** CALL_RESULT input check: {order_id (OUR Order_ID), confirmed, transcript?, duration?} → the writes, or valid false + error.\n *  `orders` (GET /api/data/orders rows) decides staleness: an order found in any stage but New / Calling is `input: 'stale'` — a\n *  late or duplicate callback that must not patch the order or send anything.\n *  SA-20 fail closed: an order NOT found in the read (unknown Order_ID, or the read errored / timed out, so no rows) is\n *  `input: 'unknown'` — never patched, nothing sent; the verified token is bound only to an order that was found and matches ch / ref. */\nfunction callResult(body, team, nowIso = new Date().toISOString(), orders = [], auth = undefined, teamNote = '') {\n  const b = obj(body); const orderId = str(b.order_id || b.Order_ID); const confirmed = toConfirmed(b.confirmed);\n  const error = !orderId ? 'order_id is required' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'order_id is not an order id'\n    : confirmed === null ? 'confirmed must be true or false' : '';\n  const dur = Number(b.duration ?? b.duration_sec ?? b.Duration_Sec);\n  const current = (Array.isArray(orders) ? orders : []).map(obj).find((o) => str(o.Order_ID) === orderId);\n  const currentStatus = current ? str(current.Status) : '';\n  // SA-02: `auth` is step_verify's answer. Unverified -> unauthorised; a token for another order (its Channel / ref differ) -> unauthorised.\n  const a = obj(auth);\n  const unverified = auth !== undefined && a.verdict !== 'ok';\n  const unknown = !unverified && !error && !current;\n  const denied = unverified || (auth !== undefined && !unknown && !error && (str(current.Channel) !== str(a.ch) || str(current.Channel_Order_Ref) !== str(a.ref)));\n  const stale = !error && !!current && !CALLABLE.includes(currentStatus);\n  // the activity row is written BEFORE the WhatsApp (the send is the last step), so its text is decided here\n  const kitchen_to = recipient(team, 'Kitchen').to, owner_to = recipient(team, 'Owner').to;\n  const who = confirmed ? 'kitchen' : 'owner'; const alert_to = confirmed ? kitchen_to : owner_to;\n  const act_event = confirmed ? (alert_to ? 'Customer confirmed — kitchen told to start preparing' : 'Customer confirmed — kitchen NOT alerted (no recipient)')\n    : (alert_to ? 'Customer did not confirm — order cancelled, owner alerted' : 'Customer did not confirm — order cancelled, owner NOT alerted (no recipient)');\n  const act_detail = alert_to ? `WhatsApp ${who} follows` : `WhatsApp ${who}: not sent — no active ${who} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}`;\n  return { valid: !error && !denied && !unknown, error: error || (unknown ? 'unknown order' : ''),\n    input: denied ? 'unauthorised' : error ? 'invalid' : unknown ? 'unknown' : stale ? 'stale' : 'valid', current_status: currentStatus,\n    unknown_detail: `The call result (confirmed: ${confirmed}) names order ${orderId}, which the orders read did not return (unknown Order_ID, or the read failed) — order not changed, call row not changed, nothing sent.`,\n    stale_event: `Late call result ignored — order already ${currentStatus}`,\n    stale_detail: `The bridge reported confirmed: ${confirmed} for ${orderId}, but the order is ${currentStatus} — order not changed, nothing sent; call row updated.`, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',\n    Status: confirmed ? 'Confirmed - Preparing' : 'Cancelled - Not Confirmed', Confirmed_At: confirmed ? nowIso : '', Cancel_Reason: confirmed ? '' : CANCEL_REASON,\n    Transcript: str(b.transcript).slice(0, 20000), Duration_Sec: Number.isFinite(dur) && dur >= 0 ? Math.round(dur) : '', Completed_At: nowIso,\n    kitchen_to, owner_to, alert_to, act_event, act_detail, act_level: !alert_to ? 'Error' : confirmed ? 'Info' : 'Warning',\n    unapplied: `The call result (confirmed: ${confirmed}) could not be applied to order ${orderId || '?'} — the app refused the order update. Nothing was sent; the call row was not changed.` };\n}\n\n// ── DELIVERY (called by the app: Mark ready / Mark delivered; payload {action, Order_ID, To?, Delivered_By?} + app_url, inbound_token,\n// company_name set by the app). The order is saved FIRST; the review template goes out only after the app accepted Delivered, and\n// Review_Sent becomes Yes only after the send succeeded (SA-03 remainder: never \"send before save\"). ──\nconst DELIVERY_ACTIONS = ['deliver', 'ready'];\nconst REVIEW_TEMPLATE = 'order_review_request';\n/** DELIVERY step_constants: the call's app_url / token / company, the action's order patch, the template variables, the E.164 number.\n *  An unknown action or a missing Order_ID -> verdict not 'ok' and NO token for the patch (the app answers 403, nothing written). The\n *  patch always names the same four fields (named fields under body.data): for `ready` the delivery columns are blank (stored as\n *  empty / null - they are empty at that stage) and Review_Sent stays No. */\nfunction deliveryPrepare({ body, appUrl, token, companyName, reviewLink, nowIso = new Date().toISOString() }) {\n  const b = obj(body); const action = str(b.action).toLowerCase(); const orderId = str(b.Order_ID); const deliver = action === 'deliver';\n  const verdict = !DELIVERY_ACTIONS.includes(action) ? 'unknown_action' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'invalid' : 'ok';\n  return { verdict, action, error: verdict === 'unknown_action' ? 'unknown action' : verdict === 'invalid' ? 'Order_ID is required' : '',\n    flow: 'DELIVERY', app_url: str(appUrl).replace(/\\/+$/, ''), inbound_token: str(token), company_name: str(companyName),\n    patch_token: verdict === 'ok' ? str(token) : '', Order_ID: orderId,\n    Status: verdict !== 'ok' ? '' : deliver ? 'Delivered' : 'Ready', Delivered_At: deliver ? nowIso : '', Delivered_By: deliver ? clean(b.Delivered_By, 1000) : '',\n    Review_Sent: 'No', to_e164: deliver ? normalisePhone(b.To) : '', template_name: REVIEW_TEMPLATE, variables: { 1: orderId, 2: str(reviewLink) } };\n}\n/** DELIVERY step_decide, after the order patch: which branch, and the activity text when something is not right. */\nfunction deliveryDecide({ prep, patch, nowIso = new Date().toISOString() }) {\n  const p = obj(prep); const ok = stepOk(patch); const status = Number(obj(patch).status ?? obj(patch).statusCode) || 0;\n  const route = p.verdict !== 'ok' ? 'unknown' : !ok ? 'refused' : p.action === 'ready' ? 'ready' : p.to_e164 ? 'delivered' : 'delivered_no_number';\n  const reason = ok ? '' : stepError(patch); const what = p.action === 'deliver' ? 'Mark delivered' : 'Mark ready';\n  return { route, status, reason,\n    error: route === 'refused' ? `Not updated — ${reason || 'the app refused the change'}. Nothing was sent.` : '',\n    Event: route === 'refused' ? `${what} refused by the app — order not changed, nothing sent`\n      : route === 'delivered_no_number' ? 'Order delivered — review WhatsApp not sent (no customer number)' : '',\n    Detail: route === 'refused' ? `${p.Order_ID}: ${reason}` : route === 'delivered_no_number' ? `${p.Order_ID}: the call carried no usable To — Review_Sent stays No` : '',\n    Level: route === 'refused' ? 'Error' : 'Warning', At: nowIso };\n}\n\n// end lib\nconst C = { whatsapp_account_id: 'SET_IN_STUDIO_WHATSAPP_ACCOUNT_ID', whatsapp_templates: { deliver: 'SET_IN_STUDIO_TEMPLATE_ID_DELIVER' },\n  whatsapp_template_names: { deliver: 'order_review_request' }, review_link: 'https://g.page/r/spice-route-kitchen-pune/review' };\n// v5.1: the app sends app_url, inbound_token and company_name with every call; an unknown action gets no token for the patch\nexport const code = async (inputs) => ({ ...C, ...deliveryPrepare({ body: inputs.body, appUrl: inputs.app_url, token: inputs.inbound_token,\n  companyName: inputs.company_name, reviewLink: C.review_link }) });\n",
             "packageJson": "{}"
           },
           "errorHandlingOptions": {
@@ -72,91 +71,210 @@
           }
         },
         "nextAction": {
-          "name": "step_router",
+          "name": "step_order_patch",
           "skip": false,
-          "type": "ROUTER",
+          "type": "PIECE",
           "valid": true,
-          "children": [
-            {
-              "name": "step_deliver_message",
-              "skip": false,
-              "type": "CODE",
-              "valid": true,
-              "settings": {
-                "input": {
-                  "b": "{{trigger['body']}}",
-                  "C": "{{step_constants}}"
-                },
-                "sampleData": {},
-                "sourceCode": {
-                  "code": "// @ts-nocheck\n// lib: the app's src/lib/renderMessage.js, copied verbatim so the flow and the app word a message the same way\n// src/lib/renderMessage.js — a client message from a fixed template (os.yaml `sends.message`), rule zero: the words\n// are the firm's, the values are the record's, no model is involved. ONE source: the app imports it to show what a\n// simulated send would have said, and build_flows.py embeds this same file in the flow's CODE node, so the wired flow\n// and the simulation can never word a message differently. Plain JS, no imports — it must run inside Studio as is.\n//   send = { to: <payload key>, lang: <payload key>, message: { en, hi, mr, … }, words: { hi: { Adjourned: '…' } }, template: { name, variables: { '1': '{{Col}}' } } }\n//   {{Key}} → the payload value · {{constants.x}} → the flow constant · [[ … ]] → dropped when any value inside is empty\n//   dates (YYYY-MM-DD or ISO) → \"Thu, 2 Oct 2026\" / \"Thu, 2 Oct 2026, 4:30 pm\" in IST · phone → digits with 91 prefix\nfunction renderMessage(send, vars, constants) {\n  const LANG = { english: 'en', en: 'en', hindi: 'hi', hi: 'hi', marathi: 'mr', mr: 'mr', gujarati: 'gu', gu: 'gu', tamil: 'ta', ta: 'ta', telugu: 'te', te: 'te', kannada: 'kn', kn: 'kn', bengali: 'bn', bn: 'bn', malayalam: 'ml', ml: 'ml', punjabi: 'pa', pa: 'pa' };\n  const msg = (send && send.message) || {};\n  const asked = LANG[String((vars || {})[send.lang] || '').trim().toLowerCase()] || 'en';\n  const lang = msg[asked] ? asked : (msg.en ? 'en' : Object.keys(msg)[0]);\n  const words = ((send.words || {})[lang]) || {};\n  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];\n  const date = (v) => {\n    const only = /^\\d{4}-\\d{2}-\\d{2}$/.test(v);\n    const t = only ? Date.UTC(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)) : Date.parse(v) + 330 * 60000;   // IST without Intl\n    if (isNaN(t)) return v; const d = new Date(t);\n    let s = `${DAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;\n    if (!only) { const h = d.getUTCHours(), m = d.getUTCMinutes(); s += `, ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; }\n    return s;\n  };\n  const val = (k) => {\n    let v = k.indexOf('constants.') === 0 ? (constants || {})[k.slice(10)] : (vars || {})[k];\n    if (v === undefined || v === null) return '';\n    v = String(v).trim();\n    if (/^\\d{4}-\\d{2}-\\d{2}([T ][\\d:.]+(Z|[+-]\\d{2}:?\\d{2})?)?$/.test(v)) v = date(v);\n    return words[v] !== undefined ? words[v] : v;\n  };\n  const fill = (s) => s.replace(/\\{\\{\\s*([\\w.]+)\\s*\\}\\}/g, (_, k) => val(k));\n  let text = String(msg[lang] || '')\n    .replace(/\\[\\[([\\s\\S]*?)\\]\\]/g, (_, part) => (part.match(/\\{\\{\\s*([\\w.]+)\\s*\\}\\}/g) || []).every((p) => val(p.replace(/[{}\\s]/g, '')) !== '') ? part : '');\n  text = fill(text).replace(/[ \\t]{2,}/g, ' ').replace(/ +([.,।])/g, '$1').trim();\n  const digits = String((vars || {})[send.to] || '').replace(/\\D/g, '');\n  const to = digits.length === 10 ? '91' + digits : digits;\n  // v4.4 — an approved WhatsApp template (os.yaml `sends.template`): the words live on whatsapp.pucho.ai, the flow fills only the\n  // variables, each a {{Column}} template rendered the same way as a message. `to_e164` is the `+91…` form pucho-whatsapp takes.\n  const tpl = send && send.template; const variables = {};\n  if (tpl && tpl.variables) for (const k of Object.keys(tpl.variables)) variables[k] = fill(String(tpl.variables[k])).trim();\n  return { to, to_e164: to ? '+' + to : '', lang, text, template: tpl ? (tpl.name || '') : '', variables };\n}\n\n// end lib\nconst SEND = {\"tool\": \"whatsapp\", \"to\": \"To\", \"template\": {\"name\": \"order_review_request\", \"variables\": {\"1\": \"{{Order_ID}}\", \"2\": \"{{constants.review_link}}\"}}};\nexport const code = async (inputs) => renderMessage(SEND, { ...(inputs.b || {}) }, inputs.C || {});",
-                  "packageJson": "{}"
-                },
-                "errorHandlingOptions": {
-                  "retryOnFailure": {
-                    "value": false
-                  },
-                  "continueOnFailure": {
-                    "value": false
-                  }
+          "settings": {
+            "input": {
+              "method": "PATCH",
+              "url": "{{step_constants['app_url']}}/api/data/orders",
+              "headers": {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer {{step_constants['patch_token']}}",
+                "X-Flow": "{{step_constants['flow']}}"
+              },
+              "queryParams": {
+                "Order_ID": "eq.{{step_constants['Order_ID']}}"
+              },
+              "authType": "NONE",
+              "body_type": "json",
+              "body": {
+                "data": {
+                  "Status": "{{step_constants['Status']}}",
+                  "Delivered_At": "{{step_constants['Delivered_At']}}",
+                  "Delivered_By": "{{step_constants['Delivered_By']}}",
+                  "Review_Sent": "{{step_constants['Review_Sent']}}"
                 }
               },
-              "nextAction": {
-                "name": "step_deliver_send",
-                "skip": false,
-                "type": "PIECE",
-                "valid": true,
-                "settings": {
-                  "input": {
-                    "account_id": "{{step_constants['whatsapp_account_id']}}",
-                    "to": "{{step_deliver_message['to_e164']}}",
-                    "template_id": "{{step_constants['whatsapp_templates']['deliver']}}",
-                    "template_variables": {
-                      "1": "{{step_deliver_message['variables']['1']}}",
-                      "2": "{{step_deliver_message['variables']['2']}}"
-                    }
-                  },
-                  "pieceName": "@puchoaistudio/tool-pucho-whatsapp",
-                  "actionName": "send_template_message",
-                  "sampleData": {},
-                  "pieceVersion": "^2.1.6",
-                  "propertySettings": {
-                    "account_id": {
-                      "type": "MANUAL"
-                    },
-                    "to": {
-                      "type": "MANUAL"
-                    },
-                    "template_id": {
-                      "type": "MANUAL"
-                    },
-                    "template_variables": {
-                      "type": "MANUAL",
-                      "schema": {}
-                    }
-                  },
-                  "errorHandlingOptions": {
-                    "retryOnFailure": {
-                      "value": false
-                    },
-                    "continueOnFailure": {
-                      "value": false
-                    }
-                  }
+              "failureMode": "continue_all",
+              "stopFlow": false
+            },
+            "pieceName": "@puchoaistudio/tool-http",
+            "actionName": "send_request",
+            "sampleData": {},
+            "pieceVersion": "^2.0.0",
+            "propertySettings": {
+              "method": {
+                "type": "MANUAL"
+              },
+              "url": {
+                "type": "MANUAL"
+              },
+              "headers": {
+                "type": "MANUAL",
+                "schema": {}
+              },
+              "queryParams": {
+                "type": "MANUAL",
+                "schema": {}
+              },
+              "authType": {
+                "type": "MANUAL"
+              },
+              "body_type": {
+                "type": "MANUAL"
+              },
+              "body": {
+                "type": "MANUAL",
+                "schema": {}
+              },
+              "failureMode": {
+                "type": "MANUAL"
+              },
+              "stopFlow": {
+                "type": "MANUAL"
+              }
+            },
+            "errorHandlingOptions": {
+              "retryOnFailure": {
+                "value": false
+              },
+              "continueOnFailure": {
+                "value": false
+              }
+            }
+          },
+          "nextAction": {
+            "name": "step_decide",
+            "skip": false,
+            "type": "CODE",
+            "valid": true,
+            "settings": {
+              "input": {
+                "prep": "{{step_constants}}",
+                "patch": "{{step_order_patch}}"
+              },
+              "sampleData": {},
+              "sourceCode": {
+                "code": "// @ts-nocheck\n// lib: app/src/custom/flows/order-flow-lib.js (copied verbatim by tools/build_order_flows.py — edit the library, never this copy)\n// order-flow-lib.js — the rules of the three custom flows ORDER_INTAKE, CALL_RESULT and DELIVERY (method/ai-pipeline.md, the custom flow path).\n// Plain JS, no imports, no I/O: tools/build_order_flows.py copies this file verbatim (between the lib-start and lib-end markers) into every\n// CODE step that needs it, and tests/order_flows.test.mjs tests it directly. Rule zero: no AI anywhere — every mapping is code.\n// Failure model (new Pucho Studio, 30 Nov 2026): no step runs with \"continue on failure\" (the new Studio draws it as a Success /\n// Failure split with an EMPTY Failure side that ends the run). Every http step uses failureMode 'continue_all' instead: every answer,\n// 4xx / 5xx included, is the step's output {status, headers, body} — stepOk / rowsOf below read that shape (2xx = success).\n// The Website normaliser follows the n8n \"Normalize Website Order\" node; the Zomato and Swiggy field paths are the n8n's ASSUMED\n// partner shapes (not verified against a live partner payload — gap G1 in os.yaml).\n\nconst CHANNELS = ['Website', 'Zomato', 'Swiggy'];\nconst REF_PREFIX = { Website: 'WEB-', Zomato: 'ZOM-', Swiggy: 'SWG-' };\nconst CANCEL_REASON = 'Customer did not confirm on the call';\nconst CALL_LANGUAGE = 'hi-IN';\n\nconst str = (v) => (v === undefined || v === null ? '' : String(v)).trim();\nconst obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});\n\n// ── security round 1 (docs/security-audit.md SA-01, SA-02, SA-06, SA-12) ──\n/** Caps on caller text (SA-06): a WhatsApp line or an order cell never carries more than this. More than `items` lines, or a body\n *  over `body` characters, is refused. */\nconst LIMITS = { name: 80, item: 60, items: 30, address: 200, ref: 60, body: 16384 };\n/** Only an Indian mobile number is called (SA-01): +91 / 91 / nothing, then 10 digits starting 6-9. */\nconst INDIAN_MOBILE = /^(\\+?91)?[6-9]\\d{9}$/;\n/** Caller text -> one line: control characters, newlines and the Unicode line / paragraph separators become one space; capped. */\nfunction clean(v, max) {\n  return str(v).replace(/[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+/g, ' ').replace(/\\s{2,}/g, ' ').trim().slice(0, max);\n}\n/** Compare a presented secret with the expected one without stopping at the first different character (constant-time-ish). */\nfunction safeEqual(given, expected) {\n  const a = String(given ?? ''), b = String(expected ?? '');\n  let d = a.length ^ b.length;\n  for (let i = 0; i < b.length; i++) d |= (a.charCodeAt(i) || 0) ^ b.charCodeAt(i);\n  return d === 0 && b.length > 0;\n}\n/** A key or secret counts only when someone set it: a SET_IN_STUDIO_* placeholder or anything under 16 characters is CLOSED. */\nfunction configured(secret) { const v = str(secret); return v.length >= 16 && !/^SET_IN_STUDIO/i.test(v); }\nconst headerOf = (h, name) => { const o = obj(h); const k = Object.keys(o).find((x) => x.toLowerCase() === name); return k ? str(o[k]) : ''; };\n\n/** SHA-256 and HMAC-SHA256 in plain JS (FIPS 180-4, RFC 2104): Studio's CODE step has no `node:crypto` import (packageJson is {}),\n *  so the callback token is computed here; tests/order_flows.test.mjs checks both against node:crypto. Input: a string (UTF-8). */\nconst utf8 = (s) => {\n  const out = [];\n  for (const ch of String(s)) {\n    const c = ch.codePointAt(0);\n    if (c < 0x80) out.push(c);\n    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));\n    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));\n  }\n  return out;\n};\nconst SHA_K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,\n  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,\n  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,\n  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,\n  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,\n  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];\nfunction sha256Bytes(bytes) {\n  const m = bytes.slice(); const bits = bytes.length * 8;\n  m.push(0x80); while (m.length % 64 !== 56) m.push(0);\n  for (let i = 7; i >= 0; i--) m.push(Math.floor(bits / 2 ** (8 * i)) & 0xff);\n  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];\n  const rotr = (x, n) => (x >>> n) | (x << (32 - n)); const W = new Array(64);\n  for (let o = 0; o < m.length; o += 64) {\n    for (let i = 0; i < 16; i++) W[i] = ((m[o + 4 * i] << 24) | (m[o + 4 * i + 1] << 16) | (m[o + 4 * i + 2] << 8) | m[o + 4 * i + 3]) | 0;\n    for (let i = 16; i < 64; i++) {\n      const s0 = rotr(W[i - 15], 7) ^ rotr(W[i - 15], 18) ^ (W[i - 15] >>> 3); const s1 = rotr(W[i - 2], 17) ^ rotr(W[i - 2], 19) ^ (W[i - 2] >>> 10);\n      W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;\n    }\n    let [a, b, c, d, e, f, g, h] = H;\n    for (let i = 0; i < 64; i++) {\n      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0;\n      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;\n    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;\n  }\n  const out = []; for (const x of H) out.push((x >>> 24) & 0xff, (x >>> 16) & 0xff, (x >>> 8) & 0xff, x & 0xff); return out;\n}\nconst hex = (bytes) => bytes.map((b) => b.toString(16).padStart(2, '0')).join('');\nfunction sha256Hex(message) { return hex(sha256Bytes(utf8(message))); }\nfunction hmacSha256Hex(key, message) {\n  let k = utf8(key); if (k.length > 64) k = sha256Bytes(k);\n  while (k.length < 64) k.push(0);\n  const inner = sha256Bytes(k.map((b) => b ^ 0x36).concat(utf8(message)));\n  return hex(sha256Bytes(k.map((b) => b ^ 0x5c).concat(inner)));\n}\n/** SA-02: the per-order callback token. Over Channel|Channel_Order_Ref - unique per order (the app's unique_together) and known\n *  before the app numbers the order, so ORDER_INTAKE needs no extra step between the insert and the bridge call (<= 14 steps). */\nfunction callbackToken(secret, channel, ref) { return hmacSha256Hex(str(secret), `${str(channel)}|${str(ref)}`); }\n\n/** \"+91 98220-11245\", \"09822011245\", \"919822011245\", \"9822011245\" → \"+919822011245\"; anything else: \"+<digits>\" (8–15) or \"\". */\nfunction normalisePhone(raw) {\n  const d = str(raw).replace(/[^\\d+]/g, '').replace(/(?!^)\\+/g, '');\n  const digits = d.replace(/^\\+/, '');\n  if (/^[6-9]\\d{9}$/.test(digits)) return '+91' + digits;\n  if (/^0[6-9]\\d{9}$/.test(digits)) return '+91' + digits.slice(1);\n  if (/^91[6-9]\\d{9}$/.test(digits)) return '+' + digits;\n  return /^\\d{8,15}$/.test(digits) ? '+' + digits : '';\n}\n\n/** \"₹1,234.50\", \"Rs 786\", 459 → a number ≥ 0 (0 when not a number, as the n8n's `|| 0`). */\nfunction toAmount(raw) {\n  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : 0;\n  const n = Number(str(raw).replace(/₹|rs\\.?|inr/gi, '').replace(/,/g, '').trim());\n  return Number.isFinite(n) && n >= 0 ? n : 0;\n}\n\n/** The channel: body.channel (or body.source), else ?channel=, else the payload's shape (Zomato / Swiggy keys ASSUMED). */\nfunction detectChannel(body, query) {\n  const b = obj(body);\n  const said = str(b.channel || b.source || obj(query).channel).toLowerCase();\n  const hit = CHANNELS.find((c) => said === c.toLowerCase() || said.startsWith(c.toLowerCase().slice(0, 3)));\n  if (hit) return hit;\n  const o = obj(b.order); const x = Object.keys(o).length ? o : b; const cu = obj(x.customer);\n  if (x.order_items || x.grand_total !== undefined || cu.contact_number) return 'Swiggy';\n  if (Object.keys(o).length || x.order_total !== undefined || cu.mobile) return 'Zomato';\n  return 'Website';\n}\n\nconst summary = (items, qtyKeys, nameKeys) => (Array.isArray(items) ? items : [])\n  .map((i) => { const it = obj(i); const q = clean(qtyKeys.map((k) => it[k]).find((v) => v) || 1, 6); const n = clean(nameKeys.map((k) => it[k]).find((v) => v) || 'Item', LIMITS.item) || 'Item'; return `${q}x ${n}`; })\n  .join(', ');\n/** The raw item lines of a channel's payload (counted by prepareIntake: none, or more than LIMITS.items, is refused). */\nfunction itemsOf(channel, body) {\n  const b = obj(body); if (channel === 'Website') return Array.isArray(b.items) ? b.items : [];\n  const o = Object.keys(obj(b.order)).length ? obj(b.order) : b; const it = channel === 'Zomato' ? o.items : (o.items || o.order_items);\n  return Array.isArray(it) ? it : [];\n}\n/** The channel's own order id as sent ('' when missing - a Zomato / Swiggy order without one is refused: SA-12). */\nfunction channelRef(channel, body) {\n  const b = obj(body); if (channel === 'Website') return clean(b.order_id, LIMITS.ref);\n  const o = Object.keys(obj(b.order)).length ? obj(b.order) : b;\n  return clean(channel === 'Zomato' ? (o.id || o.order_id) : (o.order_id || o.id), LIMITS.ref);\n}\n\n/** The n8n's three Normalize Code nodes → {order_id, source, customer_name, customer_phone, items_summary, total_amount, delivery_address}. */\nfunction normaliseOrder(channel, body, now = Date.now()) {\n  const b = obj(body);\n  if (channel === 'Website') {\n    return { order_id: clean(b.order_id, LIMITS.ref) || REF_PREFIX.Website + now, source: 'Website', customer_name: clean(b.customer_name, LIMITS.name), customer_phone: clean(b.customer_phone, 40),\n      items_summary: summary(b.items, ['qty', 'quantity'], ['name']), total_amount: b.total_amount || 0, delivery_address: clean(b.delivery_address, LIMITS.address) };\n  }\n  const o = Object.keys(obj(b.order)).length ? obj(b.order) : b; const cu = obj(o.customer);\n  if (channel === 'Zomato') {\n    return { order_id: clean(o.id || o.order_id, LIMITS.ref) || REF_PREFIX.Zomato + now, source: 'Zomato', customer_name: clean(cu.name, LIMITS.name), customer_phone: clean(cu.phone || cu.mobile, 40),\n      items_summary: summary(o.items, ['quantity'], ['name', 'item_name']), total_amount: o.order_total || o.total || 0, delivery_address: clean(o.delivery_address || cu.address, LIMITS.address) };\n  }\n  return { order_id: clean(o.order_id || o.id, LIMITS.ref) || REF_PREFIX.Swiggy + now, source: 'Swiggy', customer_name: clean(cu.name, LIMITS.name), customer_phone: clean(cu.phone || cu.contact_number, 40),\n    items_summary: summary(o.items || o.order_items, ['quantity'], ['name', 'item_name']), total_amount: o.total_amount || o.grand_total || 0, delivery_address: clean(o.delivery_address || cu.address, LIMITS.address) };\n}\n\n/** The orders row (Title_Case columns). Order_ID is sent blank: the app numbers it (ORD-<year>-nnnn) and answers with it. */\nfunction orderRow(n, nowIso = new Date().toISOString()) {\n  return { Order_ID: '', Placed_At: nowIso, Channel: n.source, Channel_Order_Ref: clean(n.order_id, LIMITS.ref), Customer_Name: clean(n.customer_name, LIMITS.name),\n    Customer_Phone: normalisePhone(n.customer_phone), Items_Summary: n.items_summary, Total_INR: toAmount(n.total_amount),\n    Delivery_Address: clean(n.delivery_address, LIMITS.address), Status: 'New', Review_Sent: 'No' };\n}\n\nconst BLANK_ORDER = { Order_ID: '', Placed_At: '', Channel: '', Channel_Order_Ref: '', Customer_Name: '', Customer_Phone: '', Items_Summary: '', Total_INR: 0,\n  Delivery_Address: '', Status: '', Review_Sent: '' };\n/** ORDER_INTAKE step_prepare. The channel's shared key is checked FIRST (header X-Order-Key or body.key, against constants\n *  intake_keys.<channel>; a placeholder key is closed): on a mismatch it returns at once - verdict 'unauthorised', every field blank and\n *  NO inbound token, so the order insert reaches the app without a token (403, nothing written) and the router answers 401. Then the\n *  order must be small, have a phone and items, and (Zomato / Swiggy) the channel's order id - else verdict 'invalid' (400, nothing\n *  written). Only an Indian mobile is called, and only when the callback secret is set: otherwise `bridge_url` is '' (the http step\n *  sends nothing) and `call_note` says why. `callback` is the CALL_RESULT URL signed for this order (SA-02). */\nfunction prepareIntake({ body, query, headers, team, teamNote = '', keys, token, bridgeUrl, callbackUrl, callbackSecret, now = Date.now() }) {\n  const channel = detectChannel(body, query);\n  const expected = str(obj(keys)[channel.toLowerCase()]); const given = headerOf(headers, 'x-order-key') || str(obj(body).key);\n  const out = (verdict, error, row = {}, extra = {}) => ({ verdict, error, ...BLANK_ORDER, ...row, inbound_token: verdict === 'ok' ? str(token) : '',\n    owner_to: '', kitchen_to: '', alerts: 'no', alert_note: '', summary: '', callable: 'no', call_note: '', bridge_url: '', callback: '', ...extra });\n  if (!configured(expected) || !safeEqual(given, expected)) return out('unauthorised', 'unauthorised');\n  let size = Infinity; try { size = JSON.stringify(body ?? {}).length; } catch { /* unserialisable: refused */ }\n  if (size > LIMITS.body) return out('invalid', `order body too large (over ${LIMITS.body} characters)`);\n  const row = orderRow(normaliseOrder(channel, body, now), new Date(now).toISOString()); const count = itemsOf(channel, body).length;\n  const error = !row.Customer_Phone ? 'customer phone is required' : !count ? 'items are required' : count > LIMITS.items ? `more than ${LIMITS.items} items`\n    : channel !== 'Website' && !channelRef(channel, body) ? `the ${channel} order id is required` : '';\n  if (error) return out('invalid', error);\n  const owner = recipient(team, 'Owner'), kitchen = recipient(team, 'Kitchen');\n  // both alerts or none: a send with an empty `to` fails, and a failed send now ends the run (the sends are the LAST steps)\n  const missing = [kitchen.to ? '' : 'Kitchen', owner.to ? '' : 'Owner'].filter(Boolean);\n  const alert_note = missing.length ? `no active ${missing.join(' / ')} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}` : '';\n  const call_note = !INDIAN_MOBILE.test(row.Customer_Phone) ? 'the phone is not an Indian mobile number'\n    : !configured(callbackSecret) ? 'callback_secret is not set in the flow constants' : '';\n  const base = str(callbackUrl);\n  const callback = `${base}${base.includes('?') ? '&' : '?'}ch=${encodeURIComponent(row.Channel)}&ref=${encodeURIComponent(row.Channel_Order_Ref)}&t=${callbackToken(callbackSecret, row.Channel, row.Channel_Order_Ref)}`;\n  const summaryText = `${row.Channel} ${row.Channel_Order_Ref} · ${row.Customer_Name || 'no name'} · ${row.Customer_Phone} · Rs ${row.Total_INR}`;\n  return out('ok', '', row, { owner_to: owner.to, kitchen_to: kitchen.to, alerts: missing.length ? 'no' : 'yes', alert_note, summary: summaryText, callable: call_note ? 'no' : 'yes', call_note,\n    bridge_url: call_note ? '' : str(bridgeUrl), callback: call_note ? '' : callback });\n}\n\n/** Team rows (GET /api/data/team) → the alert recipient for a role: Active Yes, Order_Alerts Yes, a WhatsApp number. First match wins. */\nfunction recipient(team, role) {\n  const rows = (Array.isArray(team) ? team : []).map(obj).filter((r) => str(r.Role).toLowerCase() === role.toLowerCase()\n    && str(r.Active).toLowerCase() === 'yes' && str(r.Order_Alerts).toLowerCase() === 'yes' && normalisePhone(r.WhatsApp));\n  return { to: rows.length ? normalisePhone(rows[0].WhatsApp) : '', name: rows.length ? str(rows[0].Name) : '', count: rows.length };\n}\n\nconst hasStatus = (o) => !!o && typeof o === 'object' && ('status' in o || 'statusCode' in o);\nconst is2xx = (o) => { const n = Number(o.status ?? o.statusCode); return Number.isFinite(n) && n >= 200 && n < 300; };\n/** The rows of an http answer {status, headers, body} (failureMode continue_all): the app answers GET / POST / PATCH with an array\n *  (POST with skip_invalid: {rows}). A non-2xx answer has NO rows - its body is an error, never data (a failed team read = no\n *  recipients, a failed orders read = order unknown). */\nfunction rowsOf(res) {\n  if (hasStatus(res) && !is2xx(res)) return [];\n  const b = obj(res).body;\n  return Array.isArray(b) ? b : Array.isArray(obj(b).rows) ? obj(b).rows : [];\n}\n\n/** Did a step succeed? An http answer (continue_all) succeeded when its status is 2xx; a piece output without a status (pucho-whatsapp)\n *  succeeded unless it carries error / errorMessage / success false. No answer at all is a failure. */\nfunction stepOk(out) {\n  if (out === undefined || out === null || out === '') return false;\n  if (typeof out !== 'object') return true;\n  if (out.error || out.errorMessage || out.success === false) return false;\n  return hasStatus(out) ? is2xx(out) : true;\n}\n/** Why a step failed, in one short line: \"HTTP 400: Status: cannot move from New to Delivered\" ('' when it succeeded). */\nfunction stepError(out) {\n  if (stepOk(out)) return '';\n  const o = obj(out); const e = o.error ?? o.errorMessage;\n  if (e) return str(typeof e === 'object' ? (e.message || JSON.stringify(e)) : e).slice(0, 300);\n  if (!hasStatus(o)) return 'no answer';\n  const b = o.body; const bo = obj(b);\n  const why = Object.keys(obj(bo.errors)).length ? Object.entries(bo.errors).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' · ')\n    : str(bo.error || bo.message || (typeof b === 'string' ? b : ''));\n  return clean(`HTTP ${o.status ?? o.statusCode}${why ? ': ' + why : ''}`, 300);\n}\n\n/** One call row per order, with an id the flows can both compute: CALL-ORD-2026-0412 is the call for ORD-2026-0412. A retry\n *  of the same call is a 409, never a second row; CALL_RESULT patches it without reading the calls table. */\nfunction callIdFor(orderId) { return str(orderId) ? 'CALL-' + str(orderId) : ''; }\n\n// ── WhatsApp texts: the n8n's wording, filled from the row the app wrote (the builder writes the same text into the step's box;\n// tests check the sent text equals these) ──\nfunction ownerNewOrderText(r) {\n  return `New Order Received\\nOrder ID: ${r.Order_ID} (ref ${r.Channel_Order_Ref})\\nSource: ${r.Channel}\\nCustomer: ${r.Customer_Name} (${r.Customer_Phone})\\n`\n    + `Items: ${r.Items_Summary}\\nTotal: Rs ${r.Total_INR}\\nAddress: ${r.Delivery_Address}\\n\\nCalling customer now for order confirmation.`;\n}\nfunction kitchenNewOrderText(r) {\n  return `New Order Incoming\\nOrder ID: ${r.Order_ID} (ref ${r.Channel_Order_Ref})\\nSource: ${r.Channel}\\nItems: ${r.Items_Summary}\\n\\n`\n    + 'Customer confirmation call in progress — wait for Start Preparing message before cooking.';\n}\nfunction kitchenConfirmedText(r) { return `Order Confirmed — Start Preparing Now\\nOrder ID: ${r.Order_ID}\\nItems: ${r.Items_Summary}`; }\nfunction ownerNotConfirmedText(r) {\n  return `Order Not Confirmed by Customer\\nOrder ID: ${r.Order_ID}\\nCustomer: ${r.Customer_Name}\\n\\nCustomer did not confirm on the call. Order marked cancelled — please review.`;\n}\n\n/** ORDER_INTAKE, after the bridge (or with no call) and BEFORE the WhatsApp sends: what to write next and the one activity row that\n *  says what happened. The sends are the flow's last steps, so the activity says \"WhatsApp alerts follow\" (a send that then fails ends\n *  the run; everything else is already saved, and a channel retry is a 409 -> duplicate). */\nfunction intakeOutcome({ order, bridge, skip = '', alerts = 'yes', alertNote = '' }) {\n  const o = obj(order); const ch = str(o.Channel) || 'channel'; const parts = []; const alertsOn = str(alerts) === 'yes';\n  let res;\n  if (str(skip)) {   // SA-01: no call was asked for (not an Indian mobile / no callback secret) - the order waits for a manual confirm\n    parts.push(`Sarvam bridge: not called - ${str(skip)}`);\n    res = { call_outcome: 'Failed', order_status: 'New', bridge: 'not requested', Level: 'Warning',\n      Event: `New ${ch} order logged - no confirmation call (${str(skip)}); confirm by hand` };\n  } else {\n    const ok = stepOk(bridge);\n    parts.push(ok ? `Sarvam bridge: HTTP ${obj(bridge).status ?? 'ok'}` : `Sarvam bridge: failed (${stepError(bridge)})`);\n    res = { call_outcome: ok ? 'Requested' : 'Failed', order_status: ok ? 'Calling' : 'New', bridge: ok ? 'requested' : 'failed', Level: ok ? 'Info' : 'Error',\n      Event: ok ? `New ${ch} order — confirmation call requested` : `New ${ch} order logged — confirmation call NOT requested; confirm by hand` };\n  }\n  parts.push(alertsOn ? 'WhatsApp alerts follow (kitchen, then owner)' : `WhatsApp alerts not sent — ${str(alertNote) || 'no recipients'}`);\n  if (!alertsOn && res.Level === 'Info') res.Level = 'Warning';\n  return { Call_ID: callIdFor(o.Order_ID), ...res, whatsapp: alertsOn ? 'sent' : 'not sent', Detail: parts.join(' · '), At: new Date().toISOString() };\n}\n\n/** \"true\" / \"yes\" / 1 → true · \"false\" / \"no\" / 0 → false · anything else → null (refused: a malformed callback never cancels an order). */\nfunction toConfirmed(v) {\n  if (v === true || v === false) return v;\n  const s = str(v).toLowerCase();\n  if (['true', 'yes', 'y', '1', 'confirmed'].includes(s)) return true;\n  if (['false', 'no', 'n', '0', 'not confirmed'].includes(s)) return false;\n  return null;\n}\n\n/** CALL_RESULT step_verify (SA-02), before any read: the callback URL ORDER_INTAKE gave the bridge carries ?ch=&ref=&t= with\n *  t = callbackToken(callback_secret, ch, ref). Wrong, missing or unconfigured -> verdict 'unauthorised' and NO inbound token, so the\n *  team / orders reads reach the app without one (403, nothing read) and the router answers 401. */\nfunction verifyCallback({ query, headers, secret, token }) {\n  const q = obj(query); const ch = clean(q.ch, 20); const ref = clean(q.ref, LIMITS.ref); const t = (str(q.t) || headerOf(headers, 'x-callback-token')).toLowerCase();\n  const ok = configured(secret) && !!ch && !!ref && safeEqual(t, callbackToken(secret, ch, ref));\n  return { verdict: ok ? 'ok' : 'unauthorised', inbound_token: ok ? str(token) : '', ch: ok ? ch : '', ref: ok ? ref : '' };\n}\n\n/** The order stages a call result may still move: only an order waiting on its confirmation call. */\nconst CALLABLE = ['New', 'Calling'];\n\n/** CALL_RESULT input check: {order_id (OUR Order_ID), confirmed, transcript?, duration?} → the writes, or valid false + error.\n *  `orders` (GET /api/data/orders rows) decides staleness: an order found in any stage but New / Calling is `input: 'stale'` — a\n *  late or duplicate callback that must not patch the order or send anything.\n *  SA-20 fail closed: an order NOT found in the read (unknown Order_ID, or the read errored / timed out, so no rows) is\n *  `input: 'unknown'` — never patched, nothing sent; the verified token is bound only to an order that was found and matches ch / ref. */\nfunction callResult(body, team, nowIso = new Date().toISOString(), orders = [], auth = undefined, teamNote = '') {\n  const b = obj(body); const orderId = str(b.order_id || b.Order_ID); const confirmed = toConfirmed(b.confirmed);\n  const error = !orderId ? 'order_id is required' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'order_id is not an order id'\n    : confirmed === null ? 'confirmed must be true or false' : '';\n  const dur = Number(b.duration ?? b.duration_sec ?? b.Duration_Sec);\n  const current = (Array.isArray(orders) ? orders : []).map(obj).find((o) => str(o.Order_ID) === orderId);\n  const currentStatus = current ? str(current.Status) : '';\n  // SA-02: `auth` is step_verify's answer. Unverified -> unauthorised; a token for another order (its Channel / ref differ) -> unauthorised.\n  const a = obj(auth);\n  const unverified = auth !== undefined && a.verdict !== 'ok';\n  const unknown = !unverified && !error && !current;\n  const denied = unverified || (auth !== undefined && !unknown && !error && (str(current.Channel) !== str(a.ch) || str(current.Channel_Order_Ref) !== str(a.ref)));\n  const stale = !error && !!current && !CALLABLE.includes(currentStatus);\n  // the activity row is written BEFORE the WhatsApp (the send is the last step), so its text is decided here\n  const kitchen_to = recipient(team, 'Kitchen').to, owner_to = recipient(team, 'Owner').to;\n  const who = confirmed ? 'kitchen' : 'owner'; const alert_to = confirmed ? kitchen_to : owner_to;\n  const act_event = confirmed ? (alert_to ? 'Customer confirmed — kitchen told to start preparing' : 'Customer confirmed — kitchen NOT alerted (no recipient)')\n    : (alert_to ? 'Customer did not confirm — order cancelled, owner alerted' : 'Customer did not confirm — order cancelled, owner NOT alerted (no recipient)');\n  const act_detail = alert_to ? `WhatsApp ${who} follows` : `WhatsApp ${who}: not sent — no active ${who} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}`;\n  return { valid: !error && !denied && !unknown, error: error || (unknown ? 'unknown order' : ''),\n    input: denied ? 'unauthorised' : error ? 'invalid' : unknown ? 'unknown' : stale ? 'stale' : 'valid', current_status: currentStatus,\n    unknown_detail: `The call result (confirmed: ${confirmed}) names order ${orderId}, which the orders read did not return (unknown Order_ID, or the read failed) — order not changed, call row not changed, nothing sent.`,\n    stale_event: `Late call result ignored — order already ${currentStatus}`,\n    stale_detail: `The bridge reported confirmed: ${confirmed} for ${orderId}, but the order is ${currentStatus} — order not changed, nothing sent; call row updated.`, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',\n    Status: confirmed ? 'Confirmed - Preparing' : 'Cancelled - Not Confirmed', Confirmed_At: confirmed ? nowIso : '', Cancel_Reason: confirmed ? '' : CANCEL_REASON,\n    Transcript: str(b.transcript).slice(0, 20000), Duration_Sec: Number.isFinite(dur) && dur >= 0 ? Math.round(dur) : '', Completed_At: nowIso,\n    kitchen_to, owner_to, alert_to, act_event, act_detail, act_level: !alert_to ? 'Error' : confirmed ? 'Info' : 'Warning',\n    unapplied: `The call result (confirmed: ${confirmed}) could not be applied to order ${orderId || '?'} — the app refused the order update. Nothing was sent; the call row was not changed.` };\n}\n\n// ── DELIVERY (called by the app: Mark ready / Mark delivered; payload {action, Order_ID, To?, Delivered_By?} + app_url, inbound_token,\n// company_name set by the app). The order is saved FIRST; the review template goes out only after the app accepted Delivered, and\n// Review_Sent becomes Yes only after the send succeeded (SA-03 remainder: never \"send before save\"). ──\nconst DELIVERY_ACTIONS = ['deliver', 'ready'];\nconst REVIEW_TEMPLATE = 'order_review_request';\n/** DELIVERY step_constants: the call's app_url / token / company, the action's order patch, the template variables, the E.164 number.\n *  An unknown action or a missing Order_ID -> verdict not 'ok' and NO token for the patch (the app answers 403, nothing written). The\n *  patch always names the same four fields (named fields under body.data): for `ready` the delivery columns are blank (stored as\n *  empty / null - they are empty at that stage) and Review_Sent stays No. */\nfunction deliveryPrepare({ body, appUrl, token, companyName, reviewLink, nowIso = new Date().toISOString() }) {\n  const b = obj(body); const action = str(b.action).toLowerCase(); const orderId = str(b.Order_ID); const deliver = action === 'deliver';\n  const verdict = !DELIVERY_ACTIONS.includes(action) ? 'unknown_action' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'invalid' : 'ok';\n  return { verdict, action, error: verdict === 'unknown_action' ? 'unknown action' : verdict === 'invalid' ? 'Order_ID is required' : '',\n    flow: 'DELIVERY', app_url: str(appUrl).replace(/\\/+$/, ''), inbound_token: str(token), company_name: str(companyName),\n    patch_token: verdict === 'ok' ? str(token) : '', Order_ID: orderId,\n    Status: verdict !== 'ok' ? '' : deliver ? 'Delivered' : 'Ready', Delivered_At: deliver ? nowIso : '', Delivered_By: deliver ? clean(b.Delivered_By, 1000) : '',\n    Review_Sent: 'No', to_e164: deliver ? normalisePhone(b.To) : '', template_name: REVIEW_TEMPLATE, variables: { 1: orderId, 2: str(reviewLink) } };\n}\n/** DELIVERY step_decide, after the order patch: which branch, and the activity text when something is not right. */\nfunction deliveryDecide({ prep, patch, nowIso = new Date().toISOString() }) {\n  const p = obj(prep); const ok = stepOk(patch); const status = Number(obj(patch).status ?? obj(patch).statusCode) || 0;\n  const route = p.verdict !== 'ok' ? 'unknown' : !ok ? 'refused' : p.action === 'ready' ? 'ready' : p.to_e164 ? 'delivered' : 'delivered_no_number';\n  const reason = ok ? '' : stepError(patch); const what = p.action === 'deliver' ? 'Mark delivered' : 'Mark ready';\n  return { route, status, reason,\n    error: route === 'refused' ? `Not updated — ${reason || 'the app refused the change'}. Nothing was sent.` : '',\n    Event: route === 'refused' ? `${what} refused by the app — order not changed, nothing sent`\n      : route === 'delivered_no_number' ? 'Order delivered — review WhatsApp not sent (no customer number)' : '',\n    Detail: route === 'refused' ? `${p.Order_ID}: ${reason}` : route === 'delivered_no_number' ? `${p.Order_ID}: the call carried no usable To — Review_Sent stays No` : '',\n    Level: route === 'refused' ? 'Error' : 'Warning', At: nowIso };\n}\n\n// end lib\nexport const code = async (inputs) => deliveryDecide({ prep: inputs.prep, patch: inputs.patch });\n",
+                "packageJson": "{}"
+              },
+              "errorHandlingOptions": {
+                "retryOnFailure": {
+                  "value": false
                 },
-                "nextAction": {
-                  "name": "step_deliver_build",
+                "continueOnFailure": {
+                  "value": false
+                }
+              }
+            },
+            "nextAction": {
+              "name": "step_router",
+              "skip": false,
+              "type": "ROUTER",
+              "valid": true,
+              "children": [
+                {
+                  "name": "step_unknown_action",
                   "skip": false,
-                  "type": "CODE",
+                  "type": "PIECE",
                   "valid": true,
                   "settings": {
                     "input": {
-                      "b": "{{trigger['body']}}"
+                      "fields": {
+                        "body": {
+                          "ok": false,
+                          "error": "{{step_constants['error']}}",
+                          "action": "{{trigger['body']['action']}}",
+                          "known": [
+                            "deliver",
+                            "ready"
+                          ]
+                        },
+                        "status": 400,
+                        "headers": {}
+                      },
+                      "respond": "stop",
+                      "responseType": "json"
                     },
+                    "pieceName": "@puchoaistudio/tool-webhook",
+                    "actionName": "return_response",
                     "sampleData": {},
-                    "sourceCode": {
-                      "code": "// @ts-nocheck\nexport const code = async (inputs) => {\n  const p0 = { ...(inputs.b || {}) }; const JEVP = {}; for (const k of Object.keys(inputs)) if (k.indexOf('jev_') === 0 && k.slice(-11) !== '_confidence') { const f = k.slice(4), v = inputs[k], conf = Number(inputs[k + '_confidence']); const pol = JEVP[f] || [0.5, null]; if (v !== undefined && v !== '' && (isNaN(conf) || conf >= pol[0])) p0[f] = v; else if (pol[1] !== null && pol[1] !== undefined) p0[f] = pol[1]; } /* a Jev answer lands only when confident; else the fallback */ const now = new Date().toISOString();\n  const p = { ...p0 }; for (const [k, c] of Object.entries({})) if (p0[k] !== undefined) p[c] = p0[k];\n  const allowed = [\"Order_ID\", \"Placed_At\", \"Channel\", \"Channel_Order_Ref\", \"Customer_Name\", \"Customer_Phone\", \"Items_Summary\", \"Total_INR\", \"Delivery_Address\", \"Status\", \"Confirmed_At\", \"Delivered_At\", \"Delivered_By\", \"Review_Sent\", \"Cancel_Reason\", \"Notes\"];\n  const patch = {}; for (const k of allowed) if (p[k] !== undefined && p[k] !== null && p[k] !== '') patch[k] = p[k];\n  patch[\"Status\"] = \"Delivered\";\n  patch[\"Delivered_At\"] = now;\n  patch[\"Review_Sent\"] = \"Yes\";\n  if (p.Stage && ['Won','Lost','Closed'].includes(p.Stage) && !p.Close_Reason) return { ok: 'false', error: 'Close_Reason required' };\n  return { ok: 'true', patch, id: p[allowed[0]] || '' };\n};",
-                      "packageJson": "{}"
+                    "pieceVersion": "^2.0.4",
+                    "propertySettings": {
+                      "fields": {
+                        "type": "MANUAL",
+                        "schema": {
+                          "body": {
+                            "type": "JSON",
+                            "required": true,
+                            "displayName": "JSON Body"
+                          },
+                          "status": {
+                            "type": "NUMBER",
+                            "required": false,
+                            "displayName": "Status",
+                            "defaultValue": 200
+                          },
+                          "headers": {
+                            "type": "OBJECT",
+                            "required": false,
+                            "displayName": "Headers"
+                          }
+                        }
+                      },
+                      "respond": {
+                        "type": "MANUAL"
+                      },
+                      "responseType": {
+                        "type": "MANUAL"
+                      }
+                    },
+                    "errorHandlingOptions": {
+                      "retryOnFailure": {
+                        "value": false
+                      },
+                      "continueOnFailure": {
+                        "value": false
+                      }
+                    }
+                  },
+                  "displayName": "Return 400 unknown action (nothing written or sent)"
+                },
+                {
+                  "name": "step_review_whatsapp",
+                  "skip": false,
+                  "type": "PIECE",
+                  "valid": true,
+                  "settings": {
+                    "input": {
+                      "account_id": "{{step_constants['whatsapp_account_id']}}",
+                      "to": "{{step_constants['to_e164']}}",
+                      "template_id": "{{step_constants['whatsapp_templates']['deliver']}}",
+                      "template_variables": {
+                        "1": "{{step_constants['variables']['1']}}",
+                        "2": "{{step_constants['variables']['2']}}"
+                      }
+                    },
+                    "pieceName": "@puchoaistudio/tool-pucho-whatsapp",
+                    "actionName": "send_template_message",
+                    "sampleData": {},
+                    "pieceVersion": "^2.1.6",
+                    "propertySettings": {
+                      "account_id": {
+                        "type": "MANUAL"
+                      },
+                      "to": {
+                        "type": "MANUAL"
+                      },
+                      "template_id": {
+                        "type": "MANUAL"
+                      },
+                      "template_variables": {
+                        "type": "MANUAL",
+                        "schema": {}
+                      }
                     },
                     "errorHandlingOptions": {
                       "retryOnFailure": {
@@ -168,7 +286,7 @@
                     }
                   },
                   "nextAction": {
-                    "name": "step_deliver_update",
+                    "name": "step_review_sent",
                     "skip": false,
                     "type": "PIECE",
                     "valid": true,
@@ -182,18 +300,17 @@
                           "X-Flow": "{{step_constants['flow']}}"
                         },
                         "queryParams": {
-                          "Order_ID": "eq.{{trigger['body']['Order_ID']}}"
+                          "Order_ID": "eq.{{step_constants['Order_ID']}}"
                         },
                         "authType": "NONE",
                         "body_type": "json",
                         "body": {
                           "data": {
-                            "Status": "{{step_deliver_build['patch']['Status']}}",
-                            "Delivered_At": "{{step_deliver_build['patch']['Delivered_At']}}",
-                            "Delivered_By": "{{step_deliver_build['patch']['Delivered_By']}}",
-                            "Review_Sent": "{{step_deliver_build['patch']['Review_Sent']}}"
+                            "Review_Sent": "Yes"
                           }
-                        }
+                        },
+                        "failureMode": "continue_all",
+                        "stopFlow": false
                       },
                       "pieceName": "@puchoaistudio/tool-http",
                       "actionName": "send_request",
@@ -223,6 +340,12 @@
                         "body": {
                           "type": "MANUAL",
                           "schema": {}
+                        },
+                        "failureMode": {
+                          "type": "MANUAL"
+                        },
+                        "stopFlow": {
+                          "type": "MANUAL"
                         }
                       },
                       "errorHandlingOptions": {
@@ -243,10 +366,11 @@
                         "input": {
                           "fields": {
                             "body": {
-                              "ok": "true",
+                              "ok": true,
                               "action": "deliver",
-                              "Order_ID": "{{trigger['body']['Order_ID']}}",
-                              "updated": "{{step_deliver_update['body'][0]}}"
+                              "Order_ID": "{{step_constants['Order_ID']}}",
+                              "review_sent": "{{step_review_sent['body'][0]['Review_Sent']}}",
+                              "updated": "{{step_review_sent['body'][0]}}"
                             },
                             "status": 200,
                             "headers": {}
@@ -298,102 +422,154 @@
                       },
                       "displayName": "Return deliver: Order_ID, updated"
                     },
-                    "displayName": "Update orders: Status, Delivered_At, Delivered_By, Review_Sent"
+                    "displayName": "Review_Sent → Yes (only after the send succeeded)"
                   },
-                  "displayName": "Build the patch (rules in CODE)"
+                  "displayName": "Send WhatsApp template \"order_review_request\": 1, 2 — only after the app accepted Delivered"
                 },
-                "displayName": "Send WhatsApp template \"order_review_request\": 1, 2"
-              },
-              "displayName": "Fill the template variables from the record (CODE)"
-            },
-            {
-              "name": "step_ready_build",
-              "skip": false,
-              "type": "CODE",
-              "valid": true,
-              "settings": {
-                "input": {
-                  "b": "{{trigger['body']}}"
-                },
-                "sampleData": {},
-                "sourceCode": {
-                  "code": "// @ts-nocheck\nexport const code = async (inputs) => {\n  const p0 = { ...(inputs.b || {}) }; const JEVP = {}; for (const k of Object.keys(inputs)) if (k.indexOf('jev_') === 0 && k.slice(-11) !== '_confidence') { const f = k.slice(4), v = inputs[k], conf = Number(inputs[k + '_confidence']); const pol = JEVP[f] || [0.5, null]; if (v !== undefined && v !== '' && (isNaN(conf) || conf >= pol[0])) p0[f] = v; else if (pol[1] !== null && pol[1] !== undefined) p0[f] = pol[1]; } /* a Jev answer lands only when confident; else the fallback */ const now = new Date().toISOString();\n  const p = { ...p0 }; for (const [k, c] of Object.entries({})) if (p0[k] !== undefined) p[c] = p0[k];\n  const allowed = [\"Order_ID\", \"Placed_At\", \"Channel\", \"Channel_Order_Ref\", \"Customer_Name\", \"Customer_Phone\", \"Items_Summary\", \"Total_INR\", \"Delivery_Address\", \"Status\", \"Confirmed_At\", \"Delivered_At\", \"Delivered_By\", \"Review_Sent\", \"Cancel_Reason\", \"Notes\"];\n  const patch = {}; for (const k of allowed) if (p[k] !== undefined && p[k] !== null && p[k] !== '') patch[k] = p[k];\n  patch[\"Status\"] = \"Ready\";\n  if (p.Stage && ['Won','Lost','Closed'].includes(p.Stage) && !p.Close_Reason) return { ok: 'false', error: 'Close_Reason required' };\n  return { ok: 'true', patch, id: p[allowed[0]] || '' };\n};",
-                  "packageJson": "{}"
-                },
-                "errorHandlingOptions": {
-                  "retryOnFailure": {
-                    "value": false
-                  },
-                  "continueOnFailure": {
-                    "value": false
-                  }
-                }
-              },
-              "nextAction": {
-                "name": "step_ready_update",
-                "skip": false,
-                "type": "PIECE",
-                "valid": true,
-                "settings": {
-                  "input": {
-                    "method": "PATCH",
-                    "url": "{{step_constants['app_url']}}/api/data/orders",
-                    "headers": {
-                      "Content-Type": "application/json",
-                      "Authorization": "Bearer {{step_constants['inbound_token']}}",
-                      "X-Flow": "{{step_constants['flow']}}"
+                {
+                  "name": "step_no_number_activity",
+                  "skip": false,
+                  "type": "PIECE",
+                  "valid": true,
+                  "settings": {
+                    "input": {
+                      "method": "POST",
+                      "url": "{{step_constants['app_url']}}/api/data/activity",
+                      "headers": {
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer {{step_constants['inbound_token']}}",
+                        "X-Flow": "{{step_constants['flow']}}"
+                      },
+                      "queryParams": {},
+                      "authType": "NONE",
+                      "body_type": "json",
+                      "body": {
+                        "data": {
+                          "Activity_ID": "",
+                          "At": "{{step_decide['At']}}",
+                          "Order_ID": "{{step_constants['Order_ID']}}",
+                          "Event": "{{step_decide['Event']}}",
+                          "Detail": "{{step_decide['Detail']}}",
+                          "Source": "DELIVERY",
+                          "Level": "{{step_decide['Level']}}"
+                        }
+                      },
+                      "failureMode": "continue_all",
+                      "stopFlow": false
                     },
-                    "queryParams": {
-                      "Order_ID": "eq.{{trigger['body']['Order_ID']}}"
+                    "pieceName": "@puchoaistudio/tool-http",
+                    "actionName": "send_request",
+                    "sampleData": {},
+                    "pieceVersion": "^2.0.0",
+                    "propertySettings": {
+                      "method": {
+                        "type": "MANUAL"
+                      },
+                      "url": {
+                        "type": "MANUAL"
+                      },
+                      "headers": {
+                        "type": "MANUAL",
+                        "schema": {}
+                      },
+                      "queryParams": {
+                        "type": "MANUAL",
+                        "schema": {}
+                      },
+                      "authType": {
+                        "type": "MANUAL"
+                      },
+                      "body_type": {
+                        "type": "MANUAL"
+                      },
+                      "body": {
+                        "type": "MANUAL",
+                        "schema": {}
+                      },
+                      "failureMode": {
+                        "type": "MANUAL"
+                      },
+                      "stopFlow": {
+                        "type": "MANUAL"
+                      }
                     },
-                    "authType": "NONE",
-                    "body_type": "json",
-                    "body": {
-                      "data": {
-                        "Status": "{{step_ready_build['patch']['Status']}}"
+                    "errorHandlingOptions": {
+                      "retryOnFailure": {
+                        "value": false
+                      },
+                      "continueOnFailure": {
+                        "value": false
                       }
                     }
                   },
-                  "pieceName": "@puchoaistudio/tool-http",
-                  "actionName": "send_request",
-                  "sampleData": {},
-                  "pieceVersion": "^2.0.0",
-                  "propertySettings": {
-                    "method": {
-                      "type": "MANUAL"
+                  "nextAction": {
+                    "name": "step_no_number_done",
+                    "skip": false,
+                    "type": "PIECE",
+                    "valid": true,
+                    "settings": {
+                      "input": {
+                        "fields": {
+                          "body": {
+                            "ok": true,
+                            "action": "deliver",
+                            "Order_ID": "{{step_constants['Order_ID']}}",
+                            "review_sent": "No",
+                            "updated": "{{step_order_patch['body'][0]}}"
+                          },
+                          "status": 200,
+                          "headers": {}
+                        },
+                        "respond": "stop",
+                        "responseType": "json"
+                      },
+                      "pieceName": "@puchoaistudio/tool-webhook",
+                      "actionName": "return_response",
+                      "sampleData": {},
+                      "pieceVersion": "^2.0.4",
+                      "propertySettings": {
+                        "fields": {
+                          "type": "MANUAL",
+                          "schema": {
+                            "body": {
+                              "type": "JSON",
+                              "required": true,
+                              "displayName": "JSON Body"
+                            },
+                            "status": {
+                              "type": "NUMBER",
+                              "required": false,
+                              "displayName": "Status",
+                              "defaultValue": 200
+                            },
+                            "headers": {
+                              "type": "OBJECT",
+                              "required": false,
+                              "displayName": "Headers"
+                            }
+                          }
+                        },
+                        "respond": {
+                          "type": "MANUAL"
+                        },
+                        "responseType": {
+                          "type": "MANUAL"
+                        }
+                      },
+                      "errorHandlingOptions": {
+                        "retryOnFailure": {
+                          "value": false
+                        },
+                        "continueOnFailure": {
+                          "value": false
+                        }
+                      }
                     },
-                    "url": {
-                      "type": "MANUAL"
-                    },
-                    "headers": {
-                      "type": "MANUAL",
-                      "schema": {}
-                    },
-                    "queryParams": {
-                      "type": "MANUAL",
-                      "schema": {}
-                    },
-                    "authType": {
-                      "type": "MANUAL"
-                    },
-                    "body_type": {
-                      "type": "MANUAL"
-                    },
-                    "body": {
-                      "type": "MANUAL",
-                      "schema": {}
-                    }
+                    "displayName": "Return deliver: delivered, review not sent"
                   },
-                  "errorHandlingOptions": {
-                    "retryOnFailure": {
-                      "value": false
-                    },
-                    "continueOnFailure": {
-                      "value": false
-                    }
-                  }
+                  "displayName": "Log: delivered, review not sent — no customer number (activity, Warning)"
                 },
-                "nextAction": {
+                {
                   "name": "step_ready_done",
                   "skip": false,
                   "type": "PIECE",
@@ -402,10 +578,10 @@
                     "input": {
                       "fields": {
                         "body": {
-                          "ok": "true",
+                          "ok": true,
                           "action": "ready",
-                          "Order_ID": "{{trigger['body']['Order_ID']}}",
-                          "updated": "{{step_ready_update['body'][0]}}"
+                          "Order_ID": "{{step_constants['Order_ID']}}",
+                          "updated": "{{step_order_patch['body'][0]}}"
                         },
                         "status": 200,
                         "headers": {}
@@ -457,119 +633,224 @@
                   },
                   "displayName": "Return ready: Order_ID, updated"
                 },
-                "displayName": "Update orders: Status"
-              },
-              "displayName": "Build the patch (rules in CODE)"
-            },
-            {
-              "name": "step_unknown_action",
-              "skip": false,
-              "type": "PIECE",
-              "valid": true,
-              "settings": {
-                "input": {
-                  "fields": {
-                    "body": {
-                      "ok": "false",
-                      "error": "unknown action",
-                      "action": "{{trigger['body']['action']}}",
-                      "known": [
-                        "deliver",
-                        "ready"
-                      ]
-                    },
-                    "status": 400,
-                    "headers": {}
-                  },
-                  "respond": "stop",
-                  "responseType": "json"
-                },
-                "pieceName": "@puchoaistudio/tool-webhook",
-                "actionName": "return_response",
-                "sampleData": {},
-                "pieceVersion": "^2.0.4",
-                "propertySettings": {
-                  "fields": {
-                    "type": "MANUAL",
-                    "schema": {
-                      "body": {
-                        "type": "JSON",
-                        "required": true,
-                        "displayName": "JSON Body"
+                {
+                  "name": "step_refused_activity",
+                  "skip": false,
+                  "type": "PIECE",
+                  "valid": true,
+                  "settings": {
+                    "input": {
+                      "method": "POST",
+                      "url": "{{step_constants['app_url']}}/api/data/activity",
+                      "headers": {
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer {{step_constants['inbound_token']}}",
+                        "X-Flow": "{{step_constants['flow']}}"
                       },
-                      "status": {
-                        "type": "NUMBER",
-                        "required": false,
-                        "displayName": "Status",
-                        "defaultValue": 200
+                      "queryParams": {},
+                      "authType": "NONE",
+                      "body_type": "json",
+                      "body": {
+                        "data": {
+                          "Activity_ID": "",
+                          "At": "{{step_decide['At']}}",
+                          "Order_ID": "{{step_constants['Order_ID']}}",
+                          "Event": "{{step_decide['Event']}}",
+                          "Detail": "{{step_decide['Detail']}}",
+                          "Source": "DELIVERY",
+                          "Level": "{{step_decide['Level']}}"
+                        }
+                      },
+                      "failureMode": "continue_all",
+                      "stopFlow": false
+                    },
+                    "pieceName": "@puchoaistudio/tool-http",
+                    "actionName": "send_request",
+                    "sampleData": {},
+                    "pieceVersion": "^2.0.0",
+                    "propertySettings": {
+                      "method": {
+                        "type": "MANUAL"
+                      },
+                      "url": {
+                        "type": "MANUAL"
                       },
                       "headers": {
-                        "type": "OBJECT",
-                        "required": false,
-                        "displayName": "Headers"
+                        "type": "MANUAL",
+                        "schema": {}
+                      },
+                      "queryParams": {
+                        "type": "MANUAL",
+                        "schema": {}
+                      },
+                      "authType": {
+                        "type": "MANUAL"
+                      },
+                      "body_type": {
+                        "type": "MANUAL"
+                      },
+                      "body": {
+                        "type": "MANUAL",
+                        "schema": {}
+                      },
+                      "failureMode": {
+                        "type": "MANUAL"
+                      },
+                      "stopFlow": {
+                        "type": "MANUAL"
+                      }
+                    },
+                    "errorHandlingOptions": {
+                      "retryOnFailure": {
+                        "value": false
+                      },
+                      "continueOnFailure": {
+                        "value": false
                       }
                     }
                   },
-                  "respond": {
-                    "type": "MANUAL"
+                  "nextAction": {
+                    "name": "step_refused_done",
+                    "skip": false,
+                    "type": "PIECE",
+                    "valid": true,
+                    "settings": {
+                      "input": {
+                        "fields": {
+                          "body": {
+                            "ok": false,
+                            "action": "{{step_constants['action']}}",
+                            "Order_ID": "{{step_constants['Order_ID']}}",
+                            "error": "{{step_decide['error']}}",
+                            "status": "{{step_decide['status']}}",
+                            "reason": "{{step_decide['reason']}}"
+                          },
+                          "status": 200,
+                          "headers": {}
+                        },
+                        "respond": "stop",
+                        "responseType": "json"
+                      },
+                      "pieceName": "@puchoaistudio/tool-webhook",
+                      "actionName": "return_response",
+                      "sampleData": {},
+                      "pieceVersion": "^2.0.4",
+                      "propertySettings": {
+                        "fields": {
+                          "type": "MANUAL",
+                          "schema": {
+                            "body": {
+                              "type": "JSON",
+                              "required": true,
+                              "displayName": "JSON Body"
+                            },
+                            "status": {
+                              "type": "NUMBER",
+                              "required": false,
+                              "displayName": "Status",
+                              "defaultValue": 200
+                            },
+                            "headers": {
+                              "type": "OBJECT",
+                              "required": false,
+                              "displayName": "Headers"
+                            }
+                          }
+                        },
+                        "respond": {
+                          "type": "MANUAL"
+                        },
+                        "responseType": {
+                          "type": "MANUAL"
+                        }
+                      },
+                      "errorHandlingOptions": {
+                        "retryOnFailure": {
+                          "value": false
+                        },
+                        "continueOnFailure": {
+                          "value": false
+                        }
+                      }
+                    },
+                    "displayName": "Return: not updated — the app's status + reason, nothing sent (HTTP 200: the app shows `error` only from a 2xx answer)"
                   },
-                  "responseType": {
-                    "type": "MANUAL"
-                  }
-                },
-                "errorHandlingOptions": {
-                  "retryOnFailure": {
-                    "value": false
-                  },
-                  "continueOnFailure": {
-                    "value": false
-                  }
+                  "displayName": "Log the refusal (activity, Level Error, Source DELIVERY)"
                 }
+              ],
+              "settings": {
+                "branches": [
+                  {
+                    "branchName": "unknown action (400)",
+                    "branchType": "CONDITION",
+                    "conditions": [
+                      [
+                        {
+                          "operator": "TEXT_EXACTLY_MATCHES",
+                          "firstValue": "{{step_decide['route']}}",
+                          "secondValue": "unknown",
+                          "caseSensitive": false
+                        }
+                      ]
+                    ]
+                  },
+                  {
+                    "branchName": "delivered",
+                    "branchType": "CONDITION",
+                    "conditions": [
+                      [
+                        {
+                          "operator": "TEXT_EXACTLY_MATCHES",
+                          "firstValue": "{{step_decide['route']}}",
+                          "secondValue": "delivered",
+                          "caseSensitive": false
+                        }
+                      ]
+                    ]
+                  },
+                  {
+                    "branchName": "delivered, no number",
+                    "branchType": "CONDITION",
+                    "conditions": [
+                      [
+                        {
+                          "operator": "TEXT_EXACTLY_MATCHES",
+                          "firstValue": "{{step_decide['route']}}",
+                          "secondValue": "delivered_no_number",
+                          "caseSensitive": false
+                        }
+                      ]
+                    ]
+                  },
+                  {
+                    "branchName": "ready",
+                    "branchType": "CONDITION",
+                    "conditions": [
+                      [
+                        {
+                          "operator": "TEXT_EXACTLY_MATCHES",
+                          "firstValue": "{{step_decide['route']}}",
+                          "secondValue": "ready",
+                          "caseSensitive": false
+                        }
+                      ]
+                    ]
+                  },
+                  {
+                    "branchName": "refused",
+                    "branchType": "FALLBACK"
+                  }
+                ],
+                "sampleData": {},
+                "executionType": "EXECUTE_FIRST_MATCH"
               },
-              "displayName": "Return 400 unknown action"
-            }
-          ],
-          "settings": {
-            "branches": [
-              {
-                "branchName": "deliver",
-                "branchType": "CONDITION",
-                "conditions": [
-                  [
-                    {
-                      "operator": "TEXT_EXACTLY_MATCHES",
-                      "firstValue": "{{trigger['body']['action']}}",
-                      "secondValue": "deliver",
-                      "caseSensitive": false
-                    }
-                  ]
-                ]
-              },
-              {
-                "branchName": "ready",
-                "branchType": "CONDITION",
-                "conditions": [
-                  [
-                    {
-                      "operator": "TEXT_EXACTLY_MATCHES",
-                      "firstValue": "{{trigger['body']['action']}}",
-                      "secondValue": "ready",
-                      "caseSensitive": false
-                    }
-                  ]
-                ]
-              },
-              {
-                "branchName": "unknown action",
-                "branchType": "FALLBACK"
-              }
-            ],
-            "sampleData": {},
-            "executionType": "EXECUTE_FIRST_MATCH"
+              "displayName": "Unknown action, delivered, delivered without a number, ready, or refused?"
+            },
+            "displayName": "Decide: delivered / ready / refused (non-2xx) / unknown action (CODE)"
           },
-          "displayName": "Route by action"
+          "displayName": "Save the order FIRST: deliver → Delivered, Delivered_At, Delivered_By, Review_Sent No · ready → Ready (no token for an unknown action → 403, nothing written; the answer's status is data)"
         },
-        "displayName": "Constants"
+        "displayName": "Constants — app URL, token, company from the call; WhatsApp account + template; the action's order patch, template variables, E.164 number (CODE)"
       }
     },
     "valid": true,

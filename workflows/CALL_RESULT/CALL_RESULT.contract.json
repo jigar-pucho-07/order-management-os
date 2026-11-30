@@ -36,22 +36,31 @@
     "order_result=step_order_result:http:write",
     "route_result=step_result_router:router:route",
     "call_confirmed=step_call_confirmed:http:write",
-    "kitchen_start=step_confirmed_whatsapp:pucho-whatsapp:write",
     "log_confirmed=step_confirmed_activity:http:write",
+    "kitchen_start=step_confirmed_whatsapp:pucho-whatsapp:write",
     "answer_confirmed=step_confirmed_done:webhook:respond",
+    "call_confirmed_nr=step_call_confirmed_nr:http:write",
+    "log_confirmed_nr=step_confirmed_activity_nr:http:write",
+    "answer_confirmed_nr=step_confirmed_done_nr:webhook:respond",
     "call_not_confirmed=step_call_cancelled:http:write",
-    "owner_cancelled=step_cancelled_whatsapp:pucho-whatsapp:write",
     "log_cancelled=step_cancelled_activity:http:write",
+    "owner_cancelled=step_cancelled_whatsapp:pucho-whatsapp:write",
     "answer_cancelled=step_cancelled_done:webhook:respond",
+    "call_not_confirmed_nr=step_call_cancelled_nr:http:write",
+    "log_cancelled_nr=step_cancelled_activity_nr:http:write",
+    "answer_cancelled_nr=step_cancelled_done_nr:webhook:respond",
     "log_unapplied=step_unapplied_activity:http:write",
     "answer_unapplied=step_unapplied_done:webhook:respond"
   ],
   "unverified_outputs": [
+    "VERIFY-ON-IMPORT: every http step shows Failure mode = \"Continue on all errors\" (failureMode 'continue_all') and Stop flow unticked; no step has Continue on failure ticked, and the canvas shows NO Success / Failure split",
+    "VERIFY-ON-IMPORT: under continue_all a 4xx / 5xx answer is the step's output {status, headers, body} (run a test that the app refuses and read the step's output); only the value 'continue_none' has been seen in a Studio export",
+    "VERIFY-ON-IMPORT: the router operators NUMBER_IS_GREATER_THAN / NUMBER_IS_LESS_THAN on {{step_x['status']}} (2xx = >199 and <300; 409 = >408 and <410) — listed in workflow-rules 1.15, not yet seen in an export (exports show only TEXT_* operators)",
+    "a request with NO HTTP answer at all (DNS failure, timeout) may still fail the step under continue_all and end the run",
     "the Sarvam bridge callback body: order_id, confirmed (boolean or 'true'/'yes'), transcript, duration (seconds) — duration / transcript keys ASSUMED",
-    "pucho-whatsapp send_text_message output on success and on failure (continue-on-failure)",
-    "the http piece's output when a PATCH fails under continue-on-failure (a failed order patch routes to 'order not updated')",
+    "pucho-whatsapp send_text_message failure: the step fails and the run ends (activity, order and call row are already written)",
     "GET /api/data/orders answers the whole table (the door has no filter): the staleness check reads every order — fine at today's volume, a filtered read is a kernel change (SA-11)",
     "the Sarvam bridge posts to callback_url VERBATIM, query string (?ch=&ref=&t=) included, and trigger['queryParams'] carries it"
   ],
-  "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability)."
+  "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability). Every http step: failureMode continue_all, stopFlow false; no step continues on failure (tests/order_flows.test.mjs checks it)."
 }

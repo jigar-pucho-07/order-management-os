@@ -1,6 +1,16 @@
-# Custom flows — ORDER_INTAKE and CALL_RESULT (hand-written)
+# Custom flows — ORDER_INTAKE, CALL_RESULT and DELIVERY (hand-written)
 
-These two flows are **not** in `os.yaml`'s `flows:`. They are built by `tools/build_order_flows.py` from
+**DELIVERY is now built by `tools/build_order_flows.py` too** (30 Nov 2026: save before send, no step that continues on failure). It is
+still in `os.yaml`'s `flows:` (the app calls it; its `contract.md` and `workflows/samples/DELIVERY.*.md` stay the kit's), so the kit's
+`build_flows.py` would regenerate `DELIVERY.json` in the old shape: **do not regenerate it there — or re-run `python tools/build_order_flows.py`
+right after** (the tests fail on the old shape).
+
+**Failure model (new Pucho Studio).** No step has *Continue on failure* on (the new Studio draws it as a Success / Failure split whose
+Failure side is empty and ends the run). Every http step has *Failure mode = Continue on all errors* (`failureMode: continue_all`,
+`stopFlow: false`): any status is the step's output `{status, headers, body}` and the routers read it. WhatsApp sends are the last steps of
+each path. Check both on import (each CHECKLIST, section "Failure handling").
+
+ORDER_INTAKE and CALL_RESULT are **not** in `os.yaml`'s `flows:`. They are built by `tools/build_order_flows.py` from
 `app/src/custom/flows/order-flow-lib.js` and tested by `tests/order_flows.test.mjs`. Because the app does not know them:
 Settings does not list them among the flows holding the token, `build_deploy.py` does not fill their constants, and
 `docs/security.md` (generated) does not mention them. This page is where they are documented. Per-flow Studio steps are in
@@ -56,5 +66,6 @@ allowlist — any accepted token opens every entity. Keep the Studio workspace s
 
 ## Tests
 
-`node --test tests/order_flows.test.mjs` (flows run by the kit's `flow_sim` against a fake app that refuses a wrong token like
-the real one) · `python tools/build_order_flows.py` (rebuild + `validate_flow --contract` + a mutation that must be caught).
+`node --test tests/order_flows.test.mjs` (all three flows run by the kit's `flow_sim` against a fake app that answers like the real one —
+`{status, body}` for a continue_all http step, a thrown failure otherwise — plus structural checks: no continueOnFailure, continue_all on
+every http step, every path ends in a Return) · `python tools/build_order_flows.py` (rebuild + `validate_flow --contract` + a mutation that must be caught).

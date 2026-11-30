@@ -20,10 +20,28 @@
   ],
   "require_capabilities": [
     "receive_DELIVERY=webhook:trigger",
-    "respond_DELIVERY=webhook:respond",
-    "persist_DELIVERY_deliver=http:write",
-    "dispatch_DELIVERY_deliver=pucho-whatsapp:write",
-    "persist_DELIVERY_ready=http:write"
+    "prepare=step_constants:code:transform",
+    "persist_order=step_order_patch:http:write",
+    "decide=step_decide:code:transform",
+    "route=step_router:router:route",
+    "answer_unknown=step_unknown_action:webhook:respond",
+    "dispatch_review=step_review_whatsapp:pucho-whatsapp:write",
+    "review_sent=step_review_sent:http:write",
+    "answer_delivered=step_deliver_done:webhook:respond",
+    "log_no_number=step_no_number_activity:http:write",
+    "answer_no_number=step_no_number_done:webhook:respond",
+    "answer_ready=step_ready_done:webhook:respond",
+    "log_refused=step_refused_activity:http:write",
+    "answer_refused=step_refused_done:webhook:respond"
   ],
-  "unverified_outputs": []
+  "unverified_outputs": [
+    "VERIFY-ON-IMPORT: every http step shows Failure mode = \"Continue on all errors\" (failureMode 'continue_all') and Stop flow unticked; no step has Continue on failure ticked, and the canvas shows NO Success / Failure split",
+    "VERIFY-ON-IMPORT: under continue_all a 4xx / 5xx answer is the step's output {status, headers, body} (run a test that the app refuses and read the step's output); only the value 'continue_none' has been seen in a Studio export",
+    "VERIFY-ON-IMPORT: the router operators NUMBER_IS_GREATER_THAN / NUMBER_IS_LESS_THAN on {{step_x['status']}} (2xx = >199 and <300; 409 = >408 and <410) — listed in workflow-rules 1.15, not yet seen in an export (exports show only TEXT_* operators)",
+    "a request with NO HTTP answer at all (DNS failure, timeout) may still fail the step under continue_all and end the run",
+    "pucho-whatsapp send_template_message failure: the step fails and the run ends — the order is Delivered, Review_Sent stays No, the app gets no answer",
+    "the ready patch sends Delivered_At / Delivered_By blank and Review_Sent No (one patch step, named fields): the app stores a blank date as empty",
+    "a refusal answers HTTP 200 {ok: false, error, status, reason}: the app's flows.ts drops the body of a non-2xx answer, so the reason would not reach the person"
+  ],
+  "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability). Every http step: failureMode continue_all, stopFlow false; no step continues on failure (tests/order_flows.test.mjs checks it)."
 }

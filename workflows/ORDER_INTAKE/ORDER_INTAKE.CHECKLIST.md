@@ -25,11 +25,11 @@ See `docs/custom-flows.md`.
 | `intake_keys.website` / `.zomato` / `.swiggy` | one random key per channel, 32+ characters (`openssl rand -hex 32`). Give each channel only its own key; it sends it as header `X-Order-Key` (or body field `key`). A placeholder keeps that channel closed |
 
 ## Steps
-1. Import `ORDER_INTAKE.json`. Open each WhatsApp step (`step_owner_whatsapp`, `step_kitchen_whatsapp`): pick the account; re-check `to` and `message` (Studio can blank boxes when a dropdown changes).
+1. Import `ORDER_INTAKE.json`. Open each WhatsApp step (`step_kitchen_whatsapp`, `step_owner_whatsapp`, `step_kitchen_whatsapp_nc`, `step_owner_whatsapp_nc`): pick the account; re-check `to` and `message` (Studio can blank boxes when a dropdown changes).
 2. Set the constants above. **Publish.**
 3. Point every channel at the one webhook URL, each with **its own key** in the `X-Order-Key` header (or `key` in the body). Channel = `body.channel` (`website` / `zomato` / `swiggy`) or `?channel=` on the URL; without either the payload shape decides (Swiggy: `order_items` / `grand_total`; Zomato: a nested `order`; else Website). The key must be the one of that channel. A website must post **from its server**, never from the browser (the key would be public).
-4. In the app's **Team** page: one active **Owner** and one active **Kitchen** member with *Gets new-order alerts = Yes* and a WhatsApp number — the flow never has numbers typed into it. Without them the alert is not sent and the activity row says why (Level Error).
-5. Self-check: `step_prepare` and `step_outcome` start with `// @ts-nocheck`; the code after `// end lib` is under 15 lines.
+4. In the app's **Team** page: one active **Owner** and one active **Kitchen** member with *Gets new-order alerts = Yes* and a WhatsApp number — the flow never has numbers typed into it. Without **both** no alert is sent (a send with an empty number would fail and end the run): the order and call go ahead, the activity row says who is missing (Level Warning).
+5. Self-check: `step_prepare` and every `step_outcome*` start with `// @ts-nocheck`; the code after `// end lib` is under 15 lines.
 
 ## Behaviour to expect
 - **No key, a wrong key, another channel's key, or a placeholder key → 401 `{ok: false, error: "unauthorised"}`**: the order insert carries no token (the app answers 403), nothing is written, sent or called. (The team table is read first — the alert recipients have to be picked in the same CODE step, and the 14-step budget leaves no room for a separate gate; nothing read leaves Studio.)
@@ -40,9 +40,26 @@ See `docs/custom-flows.md`.
 - A retry of the same order (same Channel + Channel_Order_Ref) is a 409 from the app → Return `{ok: true, duplicate: true}`; nothing re-sent, no new call.
 - A missing Website order id is generated (`WEB-` + timestamp) as the n8n did — such an order cannot be de-duplicated on a retry (Zomato / Swiggy orders without an id are refused).
 - The bridge gets **our** Order_ID (`ORD-2026-nnnn`) as `order_id`; the call row is `CALL-<Order_ID>` so CALL_RESULT can update it without a table read.
-- A failed WhatsApp or bridge call does not stop the flow: the activity row is Level Error and names the step; when the bridge failed the order stays New and the call row says Failed (confirm by hand from the Orders page).
+- Order of work on a logged order: Sarvam bridge → call row → order Calling → activity row → WhatsApp **kitchen** → WhatsApp **owner** → Return. The activity says "WhatsApp alerts follow".
+- The bridge answers non-2xx: the call row says Failed, the order stays New, the activity row is Level Error — and the WhatsApps still go out (confirm by hand from the Orders page).
+- The team read answers non-2xx: no recipients, no WhatsApp; the activity row (Warning) says `team read failed (HTTP …)`.
+- The app refuses the insert (401 / 403 / 5xx, anything but 2xx or 409): an Error activity row and **422** `{ok: false, status: <the app's status>}`; nothing sent, no call.
+- A WhatsApp send fails: the run ends at that step (no reply); order, call row, status and activity are already saved. The channel's retry is a 409 → `duplicate`, nothing re-sent.
 
 ## Test payloads (POST to the webhook URL + `/sync`, JSON)
+## Failure handling (new Studio) — VERIFY-ON-IMPORT
+- [ ] The canvas shows **no** Success / Failure split under any step. No step has *Continue on failure* ticked (a ticked step is drawn
+      with an empty Failure side that ends the run — the reason this flow was rebuilt).
+- [ ] Every **http** step: *Failure mode* = **Continue on all errors** (`failureMode: continue_all`), *Stop flow* unticked. Then a 409 / 401 /
+      403 / 400 / 5xx from the app is the step's output `{status, headers, body}` and the router reads `status`. If the dropdown shows
+      another value after import, pick **Continue on all errors** by hand and publish.
+- [ ] Run one test the app refuses (e.g. send the same order twice) and open the http step's output: it must show `status` (e.g. 409).
+- [ ] Router conditions that read `{{step_x['status']}}` use *Number is greater than* / *Number is less than* (2xx = > 199 and < 300;
+      409 = > 408 and < 410). If the import shows them blank, re-enter them.
+- WhatsApp steps are the **last** steps of a path, after every write, with *Continue on failure* off: a failed send ends that run
+  (no reply to the caller) but the rows and the activity are already saved. A request with no HTTP answer at all (timeout, DNS)
+  may still fail an http step and end the run.
+
 ### website
 ```json
 {
@@ -118,11 +135,13 @@ See `docs/custom-flows.md`.
 
 Each sample needs its channel's key: header `X-Order-Key: <intake_keys.<channel>>` (or add `"key"` to the body). Send the Website sample twice: the second answer is `duplicate: true`. Send it once with no key: the answer is 401.
 
-## UNVERIFIED (not seen live)
+## UNVERIFIED / VERIFY-ON-IMPORT (not seen live)
+- VERIFY-ON-IMPORT: every http step shows Failure mode = "Continue on all errors" (failureMode 'continue_all') and Stop flow unticked; no step has Continue on failure ticked, and the canvas shows NO Success / Failure split
+- VERIFY-ON-IMPORT: under continue_all a 4xx / 5xx answer is the step's output {status, headers, body} (run a test that the app refuses and read the step's output); only the value 'continue_none' has been seen in a Studio export
+- VERIFY-ON-IMPORT: the router operators NUMBER_IS_GREATER_THAN / NUMBER_IS_LESS_THAN on {{step_x['status']}} (2xx = >199 and <300; 409 = >408 and <410) — listed in workflow-rules 1.15, not yet seen in an export (exports show only TEXT_* operators)
+- a request with NO HTTP answer at all (DNS failure, timeout) may still fail the step under continue_all and end the run
 - Zomato / Swiggy payload field paths — the n8n's ASSUMED partner shapes (os.yaml gap G1)
-- pucho-whatsapp send_text_message output on success and on failure (continue-on-failure) — read defensively by stepOk()
-- the http piece's output when a request fails under continue-on-failure (the 409 duplicate is matched on error / status / message containing 409; anything else unmatched = 'refused', nothing sent)
+- pucho-whatsapp send_text_message failure: the step fails and the run ends (by design: the sends are the last steps, after every write)
 - the Sarvam bridge contract: endpoint, Bearer auth, answer shape; the bridge must echo our Order_ID as order_id on the callback
 - trigger['queryParams'] as the path of ?channel= on catch_webhook; trigger['headers'] as the path of X-Order-Key (lower- or mixed-case keys both read)
-- the http piece with an EMPTY url fails without sending anything (continue-on-failure) — how the bridge is skipped for a number we do not call
 - Zomato / Swiggy can send a fixed header or body field (X-Order-Key / key); if a partner cannot, it posts through a relay that adds it

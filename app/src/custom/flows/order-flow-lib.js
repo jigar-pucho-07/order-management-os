@@ -1,6 +1,9 @@
-// order-flow-lib.js — the rules of the two custom flows ORDER_INTAKE and CALL_RESULT (method/ai-pipeline.md, the custom flow path).
+// order-flow-lib.js — the rules of the three custom flows ORDER_INTAKE, CALL_RESULT and DELIVERY (method/ai-pipeline.md, the custom flow path).
 // Plain JS, no imports, no I/O: tools/build_order_flows.py copies this file verbatim (between the lib-start and lib-end markers) into every
 // CODE step that needs it, and tests/order_flows.test.mjs tests it directly. Rule zero: no AI anywhere — every mapping is code.
+// Failure model (new Pucho Studio, 30 Nov 2026): no step runs with "continue on failure" (the new Studio draws it as a Success /
+// Failure split with an EMPTY Failure side that ends the run). Every http step uses failureMode 'continue_all' instead: every answer,
+// 4xx / 5xx included, is the step's output {status, headers, body} — stepOk / rowsOf below read that shape (2xx = success).
 // The Website normaliser follows the n8n "Normalize Website Order" node; the Zomato and Swiggy field paths are the n8n's ASSUMED
 // partner shapes (not verified against a live partner payload — gap G1 in os.yaml).
 
@@ -163,11 +166,11 @@ const BLANK_ORDER = { Order_ID: '', Placed_At: '', Channel: '', Channel_Order_Re
  *  order must be small, have a phone and items, and (Zomato / Swiggy) the channel's order id - else verdict 'invalid' (400, nothing
  *  written). Only an Indian mobile is called, and only when the callback secret is set: otherwise `bridge_url` is '' (the http step
  *  sends nothing) and `call_note` says why. `callback` is the CALL_RESULT URL signed for this order (SA-02). */
-export function prepareIntake({ body, query, headers, team, keys, token, bridgeUrl, callbackUrl, callbackSecret, now = Date.now() }) {
+export function prepareIntake({ body, query, headers, team, teamNote = '', keys, token, bridgeUrl, callbackUrl, callbackSecret, now = Date.now() }) {
   const channel = detectChannel(body, query);
   const expected = str(obj(keys)[channel.toLowerCase()]); const given = headerOf(headers, 'x-order-key') || str(obj(body).key);
   const out = (verdict, error, row = {}, extra = {}) => ({ verdict, error, ...BLANK_ORDER, ...row, inbound_token: verdict === 'ok' ? str(token) : '',
-    owner_to: '', kitchen_to: '', summary: '', callable: 'no', call_note: '', bridge_url: '', callback: '', ...extra });
+    owner_to: '', kitchen_to: '', alerts: 'no', alert_note: '', summary: '', callable: 'no', call_note: '', bridge_url: '', callback: '', ...extra });
   if (!configured(expected) || !safeEqual(given, expected)) return out('unauthorised', 'unauthorised');
   let size = Infinity; try { size = JSON.stringify(body ?? {}).length; } catch { /* unserialisable: refused */ }
   if (size > LIMITS.body) return out('invalid', `order body too large (over ${LIMITS.body} characters)`);
@@ -176,12 +179,15 @@ export function prepareIntake({ body, query, headers, team, keys, token, bridgeU
     : channel !== 'Website' && !channelRef(channel, body) ? `the ${channel} order id is required` : '';
   if (error) return out('invalid', error);
   const owner = recipient(team, 'Owner'), kitchen = recipient(team, 'Kitchen');
+  // both alerts or none: a send with an empty `to` fails, and a failed send now ends the run (the sends are the LAST steps)
+  const missing = [kitchen.to ? '' : 'Kitchen', owner.to ? '' : 'Owner'].filter(Boolean);
+  const alert_note = missing.length ? `no active ${missing.join(' / ')} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}` : '';
   const call_note = !INDIAN_MOBILE.test(row.Customer_Phone) ? 'the phone is not an Indian mobile number'
     : !configured(callbackSecret) ? 'callback_secret is not set in the flow constants' : '';
   const base = str(callbackUrl);
   const callback = `${base}${base.includes('?') ? '&' : '?'}ch=${encodeURIComponent(row.Channel)}&ref=${encodeURIComponent(row.Channel_Order_Ref)}&t=${callbackToken(callbackSecret, row.Channel, row.Channel_Order_Ref)}`;
   const summaryText = `${row.Channel} ${row.Channel_Order_Ref} · ${row.Customer_Name || 'no name'} · ${row.Customer_Phone} · Rs ${row.Total_INR}`;
-  return out('ok', '', row, { owner_to: owner.to, kitchen_to: kitchen.to, summary: summaryText, callable: call_note ? 'no' : 'yes', call_note,
+  return out('ok', '', row, { owner_to: owner.to, kitchen_to: kitchen.to, alerts: missing.length ? 'no' : 'yes', alert_note, summary: summaryText, callable: call_note ? 'no' : 'yes', call_note,
     bridge_url: call_note ? '' : str(bridgeUrl), callback: call_note ? '' : callback });
 }
 
@@ -192,25 +198,35 @@ export function recipient(team, role) {
   return { to: rows.length ? normalisePhone(rows[0].WhatsApp) : '', name: rows.length ? str(rows[0].Name) : '', count: rows.length };
 }
 
-/** The rows of an http answer: the app answers GET / POST / PATCH with an array (POST with skip_invalid: {rows}). */
+const hasStatus = (o) => !!o && typeof o === 'object' && ('status' in o || 'statusCode' in o);
+const is2xx = (o) => { const n = Number(o.status ?? o.statusCode); return Number.isFinite(n) && n >= 200 && n < 300; };
+/** The rows of an http answer {status, headers, body} (failureMode continue_all): the app answers GET / POST / PATCH with an array
+ *  (POST with skip_invalid: {rows}). A non-2xx answer has NO rows - its body is an error, never data (a failed team read = no
+ *  recipients, a failed orders read = order unknown). */
 export function rowsOf(res) {
+  if (hasStatus(res) && !is2xx(res)) return [];
   const b = obj(res).body;
   return Array.isArray(b) ? b : Array.isArray(obj(b).rows) ? obj(b).rows : [];
 }
 
-/** Did a step that runs with "continue on failure" succeed? (pucho-whatsapp's and the bridge's failure shape is UNVERIFIED: any
- *  error / errorMessage key, success false, or a status ≥ 400 counts as failed; so does no answer at all.) */
+/** Did a step succeed? An http answer (continue_all) succeeded when its status is 2xx; a piece output without a status (pucho-whatsapp)
+ *  succeeded unless it carries error / errorMessage / success false. No answer at all is a failure. */
 export function stepOk(out) {
   if (out === undefined || out === null || out === '') return false;
   if (typeof out !== 'object') return true;
-  const status = Number(out.status ?? out.statusCode);
-  return !(out.error || out.errorMessage || out.success === false || (Number.isFinite(status) && status >= 400));
+  if (out.error || out.errorMessage || out.success === false) return false;
+  return hasStatus(out) ? is2xx(out) : true;
 }
+/** Why a step failed, in one short line: "HTTP 400: Status: cannot move from New to Delivered" ('' when it succeeded). */
 export function stepError(out) {
   if (stepOk(out)) return '';
   const o = obj(out); const e = o.error ?? o.errorMessage;
-  const m = e && typeof e === 'object' ? (e.message || JSON.stringify(e)) : e;
-  return str(m || (o.status || o.statusCode ? 'HTTP ' + (o.status || o.statusCode) : 'no answer')).slice(0, 300);
+  if (e) return str(typeof e === 'object' ? (e.message || JSON.stringify(e)) : e).slice(0, 300);
+  if (!hasStatus(o)) return 'no answer';
+  const b = o.body; const bo = obj(b);
+  const why = Object.keys(obj(bo.errors)).length ? Object.entries(bo.errors).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' · ')
+    : str(bo.error || bo.message || (typeof b === 'string' ? b : ''));
+  return clean(`HTTP ${o.status ?? o.statusCode}${why ? ': ' + why : ''}`, 300);
 }
 
 /** One call row per order, with an id the flows can both compute: CALL-ORD-2026-0412 is the call for ORD-2026-0412. A retry
@@ -232,24 +248,25 @@ export function ownerNotConfirmedText(r) {
   return `Order Not Confirmed by Customer\nOrder ID: ${r.Order_ID}\nCustomer: ${r.Customer_Name}\n\nCustomer did not confirm on the call. Order marked cancelled — please review.`;
 }
 
-/** ORDER_INTAKE, after the sends and the bridge: what to write next and the one activity row that says what happened. */
-export function intakeOutcome({ order, owner, kitchen, bridge, ownerTo, kitchenTo, skip = '' }) {
-  const o = obj(order); const parts = []; let bad = 0;
-  const send = (label, to, out) => { if (!to) { bad++; parts.push(`WhatsApp ${label}: not sent — no active ${label} with Order_Alerts Yes in Team`); return 'no recipient'; }
-    if (stepOk(out)) { parts.push(`WhatsApp ${label}: sent`); return 'sent'; } bad++; parts.push(`WhatsApp ${label}: failed (${stepError(out)})`); return 'failed'; };
-  const wa_owner = send('owner', ownerTo, owner); const wa_kitchen = send('kitchen', kitchenTo, kitchen);
-  const ch = str(o.Channel) || 'channel';
+/** ORDER_INTAKE, after the bridge (or with no call) and BEFORE the WhatsApp sends: what to write next and the one activity row that
+ *  says what happened. The sends are the flow's last steps, so the activity says "WhatsApp alerts follow" (a send that then fails ends
+ *  the run; everything else is already saved, and a channel retry is a 409 -> duplicate). */
+export function intakeOutcome({ order, bridge, skip = '', alerts = 'yes', alertNote = '' }) {
+  const o = obj(order); const ch = str(o.Channel) || 'channel'; const parts = []; const alertsOn = str(alerts) === 'yes';
+  let res;
   if (str(skip)) {   // SA-01: no call was asked for (not an Indian mobile / no callback secret) - the order waits for a manual confirm
     parts.push(`Sarvam bridge: not called - ${str(skip)}`);
-    return { Call_ID: callIdFor(o.Order_ID), call_outcome: 'Failed', order_status: 'New', wa_owner, wa_kitchen, bridge: 'not requested',
-      Event: `New ${ch} order logged - no confirmation call (${str(skip)}); confirm by hand`, Detail: parts.join(' · '), Level: bad ? 'Error' : 'Warning', At: new Date().toISOString() };
+    res = { call_outcome: 'Failed', order_status: 'New', bridge: 'not requested', Level: 'Warning',
+      Event: `New ${ch} order logged - no confirmation call (${str(skip)}); confirm by hand` };
+  } else {
+    const ok = stepOk(bridge);
+    parts.push(ok ? `Sarvam bridge: HTTP ${obj(bridge).status ?? 'ok'}` : `Sarvam bridge: failed (${stepError(bridge)})`);
+    res = { call_outcome: ok ? 'Requested' : 'Failed', order_status: ok ? 'Calling' : 'New', bridge: ok ? 'requested' : 'failed', Level: ok ? 'Info' : 'Error',
+      Event: ok ? `New ${ch} order — confirmation call requested` : `New ${ch} order logged — confirmation call NOT requested; confirm by hand` };
   }
-  const bridgeOk = stepOk(bridge); if (!bridgeOk) bad++;
-  parts.push(bridgeOk ? `Sarvam bridge: ${obj(bridge).status || 'ok'}` : `Sarvam bridge: failed (${stepError(bridge)})`);
-  const event = bad === 0 ? `New ${ch} order — owner and kitchen alerted, confirmation call requested`
-    : !bridgeOk ? `New ${ch} order logged — confirmation call NOT requested; confirm by hand` : `New ${ch} order — call requested, but an alert failed`;
-  return { Call_ID: callIdFor(o.Order_ID), call_outcome: bridgeOk ? 'Requested' : 'Failed', order_status: bridgeOk ? 'Calling' : 'New',
-    wa_owner, wa_kitchen, bridge: bridgeOk ? 'requested' : 'failed', Event: event, Detail: parts.join(' · '), Level: bad ? 'Error' : 'Info', At: new Date().toISOString() };
+  parts.push(alertsOn ? 'WhatsApp alerts follow (kitchen, then owner)' : `WhatsApp alerts not sent — ${str(alertNote) || 'no recipients'}`);
+  if (!alertsOn && res.Level === 'Info') res.Level = 'Warning';
+  return { Call_ID: callIdFor(o.Order_ID), ...res, whatsapp: alertsOn ? 'sent' : 'not sent', Detail: parts.join(' · '), At: new Date().toISOString() };
 }
 
 /** "true" / "yes" / 1 → true · "false" / "no" / 0 → false · anything else → null (refused: a malformed callback never cancels an order). */
@@ -278,7 +295,7 @@ export const CALLABLE = ['New', 'Calling'];
  *  late or duplicate callback that must not patch the order or send anything.
  *  SA-20 fail closed: an order NOT found in the read (unknown Order_ID, or the read errored / timed out, so no rows) is
  *  `input: 'unknown'` — never patched, nothing sent; the verified token is bound only to an order that was found and matches ch / ref. */
-export function callResult(body, team, nowIso = new Date().toISOString(), orders = [], auth = undefined) {
+export function callResult(body, team, nowIso = new Date().toISOString(), orders = [], auth = undefined, teamNote = '') {
   const b = obj(body); const orderId = str(b.order_id || b.Order_ID); const confirmed = toConfirmed(b.confirmed);
   const error = !orderId ? 'order_id is required' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'order_id is not an order id'
     : confirmed === null ? 'confirmed must be true or false' : '';
@@ -291,6 +308,12 @@ export function callResult(body, team, nowIso = new Date().toISOString(), orders
   const unknown = !unverified && !error && !current;
   const denied = unverified || (auth !== undefined && !unknown && !error && (str(current.Channel) !== str(a.ch) || str(current.Channel_Order_Ref) !== str(a.ref)));
   const stale = !error && !!current && !CALLABLE.includes(currentStatus);
+  // the activity row is written BEFORE the WhatsApp (the send is the last step), so its text is decided here
+  const kitchen_to = recipient(team, 'Kitchen').to, owner_to = recipient(team, 'Owner').to;
+  const who = confirmed ? 'kitchen' : 'owner'; const alert_to = confirmed ? kitchen_to : owner_to;
+  const act_event = confirmed ? (alert_to ? 'Customer confirmed — kitchen told to start preparing' : 'Customer confirmed — kitchen NOT alerted (no recipient)')
+    : (alert_to ? 'Customer did not confirm — order cancelled, owner alerted' : 'Customer did not confirm — order cancelled, owner NOT alerted (no recipient)');
+  const act_detail = alert_to ? `WhatsApp ${who} follows` : `WhatsApp ${who}: not sent — no active ${who} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}`;
   return { valid: !error && !denied && !unknown, error: error || (unknown ? 'unknown order' : ''),
     input: denied ? 'unauthorised' : error ? 'invalid' : unknown ? 'unknown' : stale ? 'stale' : 'valid', current_status: currentStatus,
     unknown_detail: `The call result (confirmed: ${confirmed}) names order ${orderId}, which the orders read did not return (unknown Order_ID, or the read failed) — order not changed, call row not changed, nothing sent.`,
@@ -298,16 +321,37 @@ export function callResult(body, team, nowIso = new Date().toISOString(), orders
     stale_detail: `The bridge reported confirmed: ${confirmed} for ${orderId}, but the order is ${currentStatus} — order not changed, nothing sent; call row updated.`, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',
     Status: confirmed ? 'Confirmed - Preparing' : 'Cancelled - Not Confirmed', Confirmed_At: confirmed ? nowIso : '', Cancel_Reason: confirmed ? '' : CANCEL_REASON,
     Transcript: str(b.transcript).slice(0, 20000), Duration_Sec: Number.isFinite(dur) && dur >= 0 ? Math.round(dur) : '', Completed_At: nowIso,
-    kitchen_to: recipient(team, 'Kitchen').to, owner_to: recipient(team, 'Owner').to,
-    unapplied: `The call result (confirmed: ${confirmed}) could not be applied to order ${orderId || '?'} — unknown Order_ID, or the order is in a stage it cannot move from. Nothing was sent.` };
+    kitchen_to, owner_to, alert_to, act_event, act_detail, act_level: !alert_to ? 'Error' : confirmed ? 'Info' : 'Warning',
+    unapplied: `The call result (confirmed: ${confirmed}) could not be applied to order ${orderId || '?'} — the app refused the order update. Nothing was sent; the call row was not changed.` };
 }
 
-/** CALL_RESULT, after the WhatsApp: the activity row. */
-export function callResultActivity({ confirmed, to, send, call }) {
-  const who = confirmed ? 'kitchen' : 'owner';
-  const sent = !to ? `WhatsApp ${who}: not sent — no active ${who} with Order_Alerts Yes in Team` : stepOk(send) ? `WhatsApp ${who}: sent` : `WhatsApp ${who}: failed (${stepError(send)})`;
-  const callNote = rowsOf(call).length ? 'call row updated' : `call row not updated (${stepError(call) || 'no row'})`;
-  const failed = !to || !stepOk(send);
-  return { Event: confirmed ? 'Customer confirmed — kitchen told to start preparing' : 'Customer did not confirm — order cancelled, owner alerted',
-    Detail: `${sent} · ${callNote}`, Level: failed ? 'Error' : confirmed ? 'Info' : 'Warning', At: new Date().toISOString(), whatsapp: failed ? 'failed' : 'sent' };
+// ── DELIVERY (called by the app: Mark ready / Mark delivered; payload {action, Order_ID, To?, Delivered_By?} + app_url, inbound_token,
+// company_name set by the app). The order is saved FIRST; the review template goes out only after the app accepted Delivered, and
+// Review_Sent becomes Yes only after the send succeeded (SA-03 remainder: never "send before save"). ──
+export const DELIVERY_ACTIONS = ['deliver', 'ready'];
+export const REVIEW_TEMPLATE = 'order_review_request';
+/** DELIVERY step_constants: the call's app_url / token / company, the action's order patch, the template variables, the E.164 number.
+ *  An unknown action or a missing Order_ID -> verdict not 'ok' and NO token for the patch (the app answers 403, nothing written). The
+ *  patch always names the same four fields (named fields under body.data): for `ready` the delivery columns are blank (stored as
+ *  empty / null - they are empty at that stage) and Review_Sent stays No. */
+export function deliveryPrepare({ body, appUrl, token, companyName, reviewLink, nowIso = new Date().toISOString() }) {
+  const b = obj(body); const action = str(b.action).toLowerCase(); const orderId = str(b.Order_ID); const deliver = action === 'deliver';
+  const verdict = !DELIVERY_ACTIONS.includes(action) ? 'unknown_action' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'invalid' : 'ok';
+  return { verdict, action, error: verdict === 'unknown_action' ? 'unknown action' : verdict === 'invalid' ? 'Order_ID is required' : '',
+    flow: 'DELIVERY', app_url: str(appUrl).replace(/\/+$/, ''), inbound_token: str(token), company_name: str(companyName),
+    patch_token: verdict === 'ok' ? str(token) : '', Order_ID: orderId,
+    Status: verdict !== 'ok' ? '' : deliver ? 'Delivered' : 'Ready', Delivered_At: deliver ? nowIso : '', Delivered_By: deliver ? clean(b.Delivered_By, 1000) : '',
+    Review_Sent: 'No', to_e164: deliver ? normalisePhone(b.To) : '', template_name: REVIEW_TEMPLATE, variables: { 1: orderId, 2: str(reviewLink) } };
+}
+/** DELIVERY step_decide, after the order patch: which branch, and the activity text when something is not right. */
+export function deliveryDecide({ prep, patch, nowIso = new Date().toISOString() }) {
+  const p = obj(prep); const ok = stepOk(patch); const status = Number(obj(patch).status ?? obj(patch).statusCode) || 0;
+  const route = p.verdict !== 'ok' ? 'unknown' : !ok ? 'refused' : p.action === 'ready' ? 'ready' : p.to_e164 ? 'delivered' : 'delivered_no_number';
+  const reason = ok ? '' : stepError(patch); const what = p.action === 'deliver' ? 'Mark delivered' : 'Mark ready';
+  return { route, status, reason,
+    error: route === 'refused' ? `Not updated — ${reason || 'the app refused the change'}. Nothing was sent.` : '',
+    Event: route === 'refused' ? `${what} refused by the app — order not changed, nothing sent`
+      : route === 'delivered_no_number' ? 'Order delivered — review WhatsApp not sent (no customer number)' : '',
+    Detail: route === 'refused' ? `${p.Order_ID}: ${reason}` : route === 'delivered_no_number' ? `${p.Order_ID}: the call carried no usable To — Review_Sent stays No` : '',
+    Level: route === 'refused' ? 'Error' : 'Warning', At: nowIso };
 }
