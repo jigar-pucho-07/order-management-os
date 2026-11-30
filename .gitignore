@@ -17,3 +17,6 @@ deploy/*DEMO-ONLY*.sql
 # rewritten by every `next build` / `tsc` — never committed (handover H2)
 app/next-env.d.ts
 *.tsbuildinfo
+
+# security round 1 (SA-15): local-only dev database role script — never committed
+scripts-local/create_dev_role.sql
