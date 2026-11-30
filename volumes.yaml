@@ -1,0 +1,10 @@
+# Step 1 — typical buyer's volumes (product mode: a typical cloud kitchen, stated as such; smallest ~30/day, largest ~300/day).
+name: Pucho Order OS
+client: "Typical buyer — one cloud kitchen (demo: Spice Route Kitchen, Pune)"
+volumes:
+  orders:    { per_month: 2400, quote: "typical buyer ~80 delivery orders a day across Website, Zomato, Swiggy (assumption — product mode)" }
+  confirmed: { per_month: 2160, quote: "~90% of orders confirmed on the call (assumption)" }
+actions:
+  - { workflow: ORDER_INTAKE, name: intake,  trigger: "Website / Zomato / Swiggy posts a new order", per: orders, ratio: 1.0, model: none, sends: whatsapp, credits: 10 }
+  - { workflow: CALL_RESULT,  name: result,  trigger: "Sarvam bridge posts the call outcome",       per: orders, ratio: 1.0, model: none, sends: whatsapp, credits: 7 }
+  - { workflow: DELIVERY,     name: deliver, trigger: "Delivery staff mark an order delivered",    per: confirmed, ratio: 1.0, model: none, sends: whatsapp }
