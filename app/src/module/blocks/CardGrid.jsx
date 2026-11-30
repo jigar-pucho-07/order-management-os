@@ -24,9 +24,11 @@ import { cn } from '../../utils/cn';
 import { DueChip } from '../due';
 import ContactActions from '../../components/ui/ContactActions';
 import { useAuth, useCanEditPage } from '../../context/AuthContext';
+import Pager, { usePager } from '../../components/Pager';
 
-export default function CardGrid({ rows, card = {}, ent, actions = [], openModal, onOpen, detailRoute }) {
+export default function CardGrid({ rows: allRows, card = {}, ent, actions = [], openModal, onOpen, detailRoute }) {
   const t = useT(); const navigate = useNavigate(); const canEdit = useCanEditPage(); const { user } = useAuth();   // a view-only page shows the cards, not the actions
+  const { pageRows: rows, pagerProps } = usePager(allRows, card.page_size ?? 12);   // same pager + page-size selector as a table
   const idc = ent.id.column; const cols = Math.min(4, Math.max(1, card.columns ?? 3));
   const acts = (card.actions ?? []).map((id) => actions.find((a) => a.id === id)).filter((a) => a && (canEdit || a.kind === 'document'));   // view-only: documents still open (read, print)
   const rowActs = (r) => acts.filter((a) => !card.action_when?.[a.id] || where([r], card.action_when[a.id], user).length > 0);   // per-row: an action whose clause the row does not match is hidden
@@ -34,7 +36,8 @@ export default function CardGrid({ rows, card = {}, ent, actions = [], openModal
   // secondary buttons. Never a full-width primary on every card — one primary per view (audit H8).
   const menu = canEdit && (card.actions_style === 'menu' || acts.length >= 3);   // view-only: the document buttons stay visible (the card menu steps aside)
   return (
-    <motion.div variants={containerVariants} initial="initial" animate="animate" className={cn('grid grid-cols-1 gap-4 p-4', cols >= 2 && 'md:grid-cols-2', cols >= 3 && 'xl:grid-cols-3', cols >= 4 && '2xl:grid-cols-4')} data-os-card-grid>
+    <>
+    <motion.div key={`${pagerProps.pageIndex}-${pagerProps.pageSize}`} variants={containerVariants} initial="initial" animate="animate" className={cn('grid grid-cols-1 gap-4 p-4', cols >= 2 && 'md:grid-cols-2', cols >= 3 && 'xl:grid-cols-3', cols >= 4 && '2xl:grid-cols-4')} data-os-card-grid>
       {rows.map((r) => {
         const title = card.title ? r[card.title] : r[idc];
         const sub = Array.isArray(card.subtitle) ? card.subtitle.map((c) => fmt(r, c, ent)).filter((x) => x !== '—').join(' · ') : card.subtitle ? fmt(r, card.subtitle, ent) : null;
@@ -87,5 +90,7 @@ export default function CardGrid({ rows, card = {}, ent, actions = [], openModal
         );
       })}
     </motion.div>
+    {allRows.length > 0 && <Pager {...pagerProps} />}
+    </>
   );
 }

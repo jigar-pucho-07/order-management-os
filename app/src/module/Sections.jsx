@@ -16,7 +16,9 @@ import { Link } from '../lib/router';
 import { Button } from 'antd';
 import { format } from 'date-fns';
 import * as Icons from 'lucide-react';
+import { useState } from 'react';
 import DataTable from '../components/DataTable';
+import { ShowAll } from '../components/Pager';
 import StatusBadge from '../components/StatusBadge';
 import { Avatar, Callout, Progress, ScoreRing, Tiles, MetaRow, icon, toneOf } from '../components/ui/primitives';
 import { renderCell } from './cells';
@@ -70,6 +72,12 @@ function Head({ title, right, bare }) {
 }
 
 /** Render one section. `compact` (drawer) drops the card chrome and stacks everything in one column. */
+/** Renders `items` capped at `limit`, with an in-place Show all toggle: a drawer's list or timeline never hides a record. */
+function Capped({ items, limit, children }) {
+  const [all, setAll] = useState(false);
+  return <>{children(all ? items : items.slice(0, limit))}<ShowAll total={items.length} limit={limit} expanded={all} onToggle={() => setAll((v) => !v)} className="mt-2" /></>;
+}
+
 export function renderSection(s, i, ctx) {
   const { row, ent, idc, compact } = ctx;
   const L = (c) => (ctx.t ? labelOf(ctx.t, c) : humanize(c));   // a column's label, in the person's language when the caller passed `t`
@@ -138,22 +146,22 @@ export function renderSection(s, i, ctx) {
       </>);
     }
     case 'list': {
-      const re = ENTITIES[s.entity]; const rel = relatedRows(s, ctx).slice(0, s.limit ?? 5); const valueType = s.value_type ?? guessType(s.value, re);
+      const re = ENTITIES[s.entity]; const all = relatedRows(s, ctx); const valueType = s.value_type ?? guessType(s.value, re);
       return shell(<>
         <Head bare={ctx.bare} title={s.title ?? label(s.entity)} />
-        {!rel.length ? <p className="text-[13px] text-ink-3">{s.empty ?? 'None yet.'}</p> : (
-          <ul className="space-y-1.5" data-os-list>
+        {!all.length ? <p className="text-[13px] text-ink-3">{s.empty ?? 'None yet.'}</p> : (
+          <Capped items={all} limit={s.limit ?? 5}>{(rel) => <ul className="space-y-1.5" data-os-list>
             {rel.map((r, j) => <li key={j} className="flex items-center justify-between gap-3 rounded-sm bg-surface-2 border border-[color:var(--hair-5)] px-3 py-2 text-[13px]"><span className="text-ink-2 truncate">{r[s.label]}</span><span className="text-ink font-semibold tabular whitespace-nowrap">{valueType === 'money' ? formatValue(toNum(r[s.value]), 'money') : r[s.value]}</span></li>)}
-          </ul>)}
+          </ul>}</Capped>)}
       </>);
     }
     case 'timeline': {
-      const rel = relatedRows(s, ctx).sort((a, b) => (toDate(b[s.date])?.getTime() ?? 0) - (toDate(a[s.date])?.getTime() ?? 0)).slice(0, s.limit ?? 20);
+      const rel = relatedRows(s, ctx).sort((a, b) => (toDate(b[s.date])?.getTime() ?? 0) - (toDate(a[s.date])?.getTime() ?? 0));
       const act = s.action ? (ctx.actions ?? []).find((a) => a.id === s.action) : null;
       return shell(<>
         <Head bare={ctx.bare} title={`${s.title ?? 'Activity'}${rel.length ? ` (${rel.length})` : ''}`} right={act && <Button size="small" data-os-action={act.id} data-os-doc={act.kind === 'document' ? '' : undefined} onClick={() => ctx.openModal?.(act)}>{act.title}</Button>} />
         {!rel.length ? <p className="text-[13px] text-ink-3">{s.empty ?? 'Nothing logged yet.'}</p> : (
-          <ol className="relative ml-2 border-l border-black/[0.08] space-y-4" data-os-timeline>
+          <Capped items={rel} limit={s.limit ?? 20}>{(rel) => <ol className="relative ml-2 border-l border-black/[0.08] space-y-4" data-os-timeline>
             {rel.map((r, j) => { const d = toDate(r[s.date]); const t = toneOf(r[s.status]); return (
               <li key={j} className="pl-5 relative">
                 <span className={cn('absolute -left-[5px] top-1.5 w-[9px] h-[9px] rounded-full border-2 border-white', { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad', info: 'bg-info' }[t] ?? 'bg-ink-4')} />
@@ -164,13 +172,13 @@ export function renderSection(s, i, ctx) {
                 {s.actor && r[s.actor] && s.title_column && r[s.title_column] && <p className="text-[13px] text-ink mt-0.5 break-words">{r[s.title_column]}</p>}
                 {s.body && r[s.body] && <p className="text-[13px] text-ink-2 mt-0.5 break-words">{r[s.body]}</p>}
               </li>); })}
-          </ol>)}
+          </ol>}</Capped>)}
       </>);
     }
     case 'related': {
       const re = ENTITIES[s.entity]; const rel = relatedRows(s, ctx);
       const cols = (s.columns ?? re.columns.slice(0, compact ? 4 : 6)).map((c) => ({ accessorKey: c, header: label(c), cell: ({ getValue, row: r }) => renderCell({ key: c, type: guessType(c, re) }, getValue(), r.original, {}) }));
-      if (compact) return <section key={i}><Head bare={ctx.bare} title={`${s.title ?? label(s.entity)} · ${rel.length}`} />{rel.length ? <div className="rounded-lg border border-[color:var(--hair-6)] overflow-hidden"><DataTable data={rel.slice(0, s.limit ?? 8)} columns={cols} pager={false} cards /></div> : <p className="text-[13px] text-ink-3">None yet.</p>}</section>;
+      if (compact) return <section key={i}><Head bare={ctx.bare} title={`${s.title ?? label(s.entity)} · ${rel.length}`} />{rel.length ? <div className="rounded-lg border border-[color:var(--hair-6)] overflow-hidden"><DataTable data={rel} columns={cols} pageSize={s.limit ?? 5} cards /></div> : <p className="text-[13px] text-ink-3">None yet.</p>}</section>;
       return (
         <div key={i} className={CARD}>
           <div className="p-4 border-b border-[color:var(--hair-5)] flex items-center justify-between"><h3 className={SECTION_TITLE}>{s.title ?? label(s.entity)}</h3><span className="text-xs text-ink-3 tabular">{rel.length}</span></div>

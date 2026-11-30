@@ -25,6 +25,7 @@ import { DueChip, dueOrder } from '../due';
 import { titleOf, subtitleOf } from '../record';
 import { CARD, SECTION_TITLE } from '../Charts';
 import Drawer from './Drawer';
+import { ShowAll } from '../../components/Pager';
 import { cn } from '../../utils/cn';
 
 const TONE_BAR = { bad: 'bg-bad', warn: 'bg-warn', ok: 'bg-ok', info: 'bg-info', neutral: 'bg-ink-4', auto: 'bg-ink-4' };
@@ -32,6 +33,7 @@ const TONE_BAR = { bad: 'bg-bad', warn: 'bg-warn', ok: 'bg-ok', info: 'bg-info',
 export default function Queue({ block, page, data, user, openModal, reload }) {
   const modals = page.modals ?? [];
   const [open, setOpen] = useState(null);                       // { row, entity }
+  const [expanded, setExpanded] = useState({});                // group label -> every row shown (in place, no navigation)
   const groups = useMemo(() => (block.groups ?? []).map((g) => {
     const base = block.entity ?? page.entity; const entity = g.entity ?? base; const ent = ENTITIES[entity];
     let rows = where(where(data[entity] ?? [], entity === base ? block.where : null, user), g.where, user);
@@ -60,7 +62,7 @@ export default function Queue({ block, page, data, user, openModal, reload }) {
               {g.link && <Link to={g.link} className="ml-auto text-[12px] font-medium text-primary-600 hover:underline inline-flex items-center gap-1 min-h-8">View all <ArrowRight className="w-3 h-3" /></Link>}
             </header>
             <ul className="divide-y divide-surface-border">
-              {g.rows.slice(0, limit).map((r) => {
+              {(expanded[g.label] ? g.rows : g.rows.slice(0, limit)).map((r) => {
                 const idc = g.ent.id.column; const statusCol = g.ent.status?.column;
                 return (
                   <li key={r[idc]} className="px-4 py-3 flex items-center gap-3 hover:bg-black/[0.015] cursor-pointer" onClick={() => setOpen({ row: r, entity: g.entity })} data-os-queue-row>
@@ -78,7 +80,7 @@ export default function Queue({ block, page, data, user, openModal, reload }) {
                   </li>
                 );
               })}
-              {g.rows.length > limit && <li className="px-4 py-2 text-[12px] text-ink-3">{g.rows.length - limit} more{g.link ? <> — <Link to={g.link} className="text-primary-600 hover:underline inline-flex items-center min-h-8">view all</Link></> : ''}</li>}
+              {g.rows.length > limit && <li className="px-4 py-1 text-[12px] text-ink-3 flex items-center gap-3 flex-wrap" data-os-queue-more><span>{expanded[g.label] ? `Showing all ${g.rows.length}` : `${g.rows.length - limit} more`}</span><ShowAll total={g.rows.length} limit={limit} expanded={!!expanded[g.label]} onToggle={() => setExpanded((e) => ({ ...e, [g.label]: !e[g.label] }))} />{g.link && <Link to={g.link} className="text-primary-600 hover:underline inline-flex items-center min-h-8">View all</Link>}</li>}
             </ul>
           </section>
         ))}
