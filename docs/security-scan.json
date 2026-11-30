@@ -1,0 +1,30 @@
+{
+  "root": "C:\\Users\\ehsuser\\Desktop\\pucho claude projects\\nov_2026\\Order Management OS\\pucho-order-os",
+  "stage": "demo",
+  "tier": "v4",
+  "files_scanned": 134,
+  "flows_scanned": 2,
+  "counts": {
+    "Critical": 0,
+    "High": 0,
+    "Medium": 0,
+    "Low": 2
+  },
+  "findings": [
+    {
+      "id": "W1",
+      "severity": "Low",
+      "where": "workflows\\DELIVERY\\DELIVERY.json \u00b7 trigger (DELIVERY \u2014 UI \u2192 action (deliver))",
+      "what": "`DELIVERY.json` webhook has no authentication \u2014 anyone who learns the URL can run it (the URL itself is the secret: it lives only in the app's server environment)",
+      "fix": "Header Auth on the trigger with a secret the app sends from the environment; reject a missing/wrong secret in the first CODE node."
+    },
+    {
+      "id": "W1",
+      "severity": "Low",
+      "where": "workflows\\SEED_DATA\\SEED_DATA.json \u00b7 trigger (SEED_DATA \u2014 the owner sends a seed .sql file)",
+      "what": "`SEED_DATA.json` webhook has no authentication \u2014 anyone who learns the URL can run it (the URL itself is the secret: it lives only in the app's server environment)",
+      "fix": "Header Auth on the trigger with a secret the app sends from the environment; reject a missing/wrong secret in the first CODE node."
+    }
+  ],
+  "limitation": "Pattern scan only. It cannot judge business logic, authorisation paths, data flows between steps, or Studio settings not in the JSON. The auditor agent covers those."
+}
