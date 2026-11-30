@@ -22,7 +22,6 @@ import Kanban from './Kanban';
 import Grouped from './Grouped';
 import Feed from './Feed';
 import { renderCell } from '../cells';
-import { useSearch } from '../../hooks/useEntity';
 import { where, toDate } from '../formula';
 import { CARD } from '../Charts';
 import { icon } from '../Kpis';
@@ -45,20 +44,28 @@ export default function TableBlock({ block, page, rows, loading, data, openModal
   const t = useT();
   const entity = block.entity ?? page.entity; const ent = ENTITIES[entity];
   const src = useMemo(() => where(where(rows, block.where, user), extraWhere, user), [rows, block.where, extraWhere, user]);
-  const [segment, setSegment] = useState(null);
+  // Segments and column filters are multi-select (item 5): OR within a group, AND across groups, AND with search and the period.
+  const [segments, setSegments] = useState([]);
   const [period, setPeriod] = useState(block.period?.default ?? 'all');
   const seg = block.segments; const segCol = seg?.column ?? ent?.status?.column;
   const segValues = useMemo(() => !seg ? [] : seg.values ? seg.values : (segCol === ent?.status?.column && ent?.status?.values) ? ent.status.values : [...new Set(src.map((r) => r[segCol]).filter(Boolean))].sort(), [seg, segCol, ent, src]);
   const periodRows = useMemo(() => inPeriod(src, block.period?.column ?? ent?.created, period), [src, block.period, ent, period]);
   const counts = useMemo(() => { const c = {}; for (const r of periodRows) c[r[segCol]] = (c[r[segCol]] || 0) + 1; return c; }, [periodRows, segCol]);
-  const segRows = useMemo(() => (segment ? periodRows.filter((r) => r[segCol] === segment) : periodRows), [periodRows, segment, segCol]);
-  const { q, setQ, active, setActive, filtered } = useSearch(segRows, block.search ?? [], {});
+  const segRows = useMemo(() => (segments.length ? periodRows.filter((r) => segments.includes(r[segCol])) : periodRows), [periodRows, segments, segCol]);
+  const [q, setQ] = useState(''); const [active, setActive] = useState({});   // active: { column: [values] }
+  const searchKeys = block.search ?? [];
+  const filtered = useMemo(() => segRows.filter((r) => {
+    if (q) { const s = q.toLowerCase(); if (!searchKeys.some((k) => String(r[k] ?? '').toLowerCase().includes(s))) return false; }
+    for (const [k, v] of Object.entries(active)) if (v?.length && !v.includes(r[k])) return false;
+    return true;
+  }), [segRows, q, searchKeys, active]);
+  const toggleSegment = (v) => setSegments((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]));
   const [drawerRow, setDrawerRow] = useState(null);
   const views = block.views ?? [block.view ?? (block.group ? 'grouped' : 'table')];
   const [view, setView] = useState(block.view ?? views[0]);
   // Every row opens: the drawer is the kernel default, not an opt-in.
   const drawer = block.drawer === false ? null : (block.drawer && typeof block.drawer === 'object' ? block.drawer : {});
-  useEffect(() => { setSegment(null); }, [extraWhere]);
+  useEffect(() => { setSegments([]); }, [extraWhere]);
   const modals = page.modals ?? [];
   const headerActions = (block.actions?.header ?? page.actions?.header ?? []).map((id) => modals.find((m) => m.id === id)).filter(Boolean);
   const rowActions = (block.actions?.row ?? page.actions?.row ?? []).map((id) => modals.find((m) => m.id === id)).filter(Boolean);
@@ -79,20 +86,20 @@ export default function TableBlock({ block, page, rows, loading, data, openModal
   const [selectedIds, setSelectedIds] = useState(new Set());
   const idc = ent?.id?.column; const rowId = (r) => r[idc];
   const selectedRows = useMemo(() => filtered.filter((r) => selectedIds.has(rowId(r))), [filtered, selectedIds]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setSelectedIds(new Set()); }, [segment, period, q, view]);
+  useEffect(() => { setSelectedIds(new Set()); }, [segments, period, q, active, view]);
   const exportSelected = () => { const cols = ent.columns; const csv = [cols.join(','), ...selectedRows.map((r) => cols.map((c) => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${entity}-selected.csv`; a.click(); };
   // Empty states say why and offer the next step (M6): `empty: { title, reason, action }` or plain text.
   const emptySpec = typeof block.empty === 'object' ? block.empty : { reason: block.empty };
-  const filtering = !!q || !!segment || period !== 'all' || Object.values(active).some(Boolean) || !!extraWhere;
+  const filtering = !!q || segments.length > 0 || period !== 'all' || Object.values(active).some((v) => v?.length) || !!extraWhere;
   const emptyAction = emptySpec.action ? modals.find((m) => m.id === emptySpec.action) : headerActions[0];
-  const empty = <div className="p-8"><EmptyState icon={icon(page.icon)} title={filtering ? t('No matches') : (emptySpec.title ?? block.empty_title ?? `No ${label.toLowerCase()} yet`)} description={filtering ? 'Nothing matches these filters — clear a filter or widen the period.' : (emptySpec.reason ?? `New ${label.toLowerCase()} will appear here as they are added.`)} action={filtering ? { label: t('Clear filters'), onClick: () => { setQ(''); setSegment(null); setPeriod(block.period?.default ?? 'all'); setActive({}); } } : emptyAction ? { label: emptyAction.title, onClick: () => openModal(emptyAction, null) } : undefined} /></div>;
+  const empty = <div className="p-8"><EmptyState icon={icon(page.icon)} title={filtering ? t('No matches') : (emptySpec.title ?? block.empty_title ?? `No ${label.toLowerCase()} yet`)} description={filtering ? 'Nothing matches these filters — clear a filter or widen the period.' : (emptySpec.reason ?? `New ${label.toLowerCase()} will appear here as they are added.`)} action={filtering ? { label: t('Clear filters'), onClick: () => { setQ(''); setSegments([]); setPeriod(block.period?.default ?? 'all'); setActive({}); } } : emptyAction ? { label: emptyAction.title, onClick: () => openModal(emptyAction, null) } : undefined} /></div>;
   return (
     <>
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }} className={CARD} data-os-table data-os-view={view}>
         {seg && (
-          <ChipRow className="px-4 pt-4 mx-0" data-os-segments data-os-segments-total={periodRows.length}>
-            {seg.all !== false && <Chip label={typeof seg.all === 'string' ? t(seg.all) : `${t('All')} ${t(label).toLowerCase()}`} count={periodRows.length} pressed={!segment} onClick={() => setSegment(null)} />}
-            {segValues.map((v) => <Chip key={v} label={t(v)} count={counts[v] ?? 0} pressed={segment === v} onClick={() => setSegment(segment === v ? null : v)} />)}
+          <ChipRow className="px-4 pt-4 mx-0" data-os-segments data-os-segments-multi data-os-segments-total={periodRows.length}>
+            {seg.all !== false && <Chip label={typeof seg.all === 'string' ? t(seg.all) : `${t('All')} ${t(label).toLowerCase()}`} count={periodRows.length} pressed={!segments.length} onClick={() => setSegments([])} />}
+            {segValues.map((v) => <Chip key={v} label={t(v)} count={counts[v] ?? 0} pressed={segments.includes(v)} onClick={() => toggleSegment(v)} />)}
           </ChipRow>
         )}
         <Toolbar label={label} q={q} setQ={setQ} filters={block.filters ?? []} rows={src} active={active} setActive={setActive} count={filtered.length} data={data}

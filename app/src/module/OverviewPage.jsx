@@ -64,12 +64,12 @@ export default function OverviewPage({ config }) {
   return (
     <motion.div variants={pageVariants} initial="initial" animate="animate" className="space-y-5" data-os-overview>
       <motion.div variants={containerVariants} initial="initial" animate="animate" className="flex items-center justify-between flex-wrap gap-3">
-        <motion.div variants={itemVariants}><p className="text-[14px] text-ink-2">Welcome back, <span className="font-semibold text-ink">{user?.name}</span>. {config.greeting ?? ''}</p></motion.div>
+        <motion.div variants={itemVariants} className="min-w-0"><p className="text-[14px] text-ink-2" data-os-welcome>Welcome back. {config.greeting ?? ''}</p></motion.div>
         {charts.some((c) => c.type === 'trend') && <motion.div variants={itemVariants}><Segmented options={Object.keys(PERIODS)} value={period} onChange={setPeriod} aria-label="Trend period" /></motion.div>}
       </motion.div>
-      {config.queues?.length > 0 && <Queue block={{ type: 'needs_action', id: 'needs-action', groups: config.queues, title: config.queues_title ?? 'Needs action', limit: config.queues_limit ?? 3, empty: config.queues_empty }} page={page} data={data} user={user} openModal={openModal} reload={reload} />}
       <Kpis kpis={config.kpis} data={data} loading={loading} user={user} layout={config.kpi_layout ?? 'strip'} />
       <Charts charts={charts} data={data} loading={loading} user={user} />
+      {config.queues?.length > 0 && <Queue block={{ type: 'needs_action', id: 'needs-action', groups: config.queues, title: config.queues_title ?? 'Needs action', limit: config.queues_limit ?? 3, empty: config.queues_empty }} page={page} data={data} user={user} openModal={openModal} reload={reload} />}
       {config.blocks?.length > 0 && <div className="space-y-5" data-os-overview-blocks>{renderBlocks(config.blocks)}</div>}
       <div className={`grid grid-cols-1 ${config.quick_links ? 'lg:grid-cols-3' : ''} gap-5`}>
         {config.recent && (

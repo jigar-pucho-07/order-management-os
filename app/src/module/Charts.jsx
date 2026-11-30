@@ -283,20 +283,20 @@ function FunnelChart({ chart, rows, user }) {
 export default function Charts({ charts, data, loading, user }) {
   if (!charts?.length) return null;
   const trend = charts.filter((c) => c.type === 'trend'); const rest = charts.filter((c) => c.type !== 'trend');
-  // A six-column grid: a trend takes four (six alone); breakdowns take two, or three each when two share a
-  // row, or six alone. `span: 1..6` on a chart overrides.
-  const n = charts.length;
-  // trend + one breakdown → 4 + 2; trend + two → 6 then 3 + 3 (never a half-empty row); breakdowns alone → 3 + 3 or 2 + 2 + 2.
-  const span = (c) => { if (c.span) return `lg:col-span-${Math.min(6, c.span)}`; if (n === 1) return 'lg:col-span-6'; if (c.type === 'trend') return rest.length === 1 ? 'lg:col-span-4' : 'lg:col-span-6'; if (!trend.length) return n === 2 ? 'lg:col-span-3' : 'lg:col-span-2'; return rest.length === 1 ? 'lg:col-span-2' : rest.length === 2 ? 'lg:col-span-3' : 'lg:col-span-2'; };
+  // Balanced two-column grid (brief 4): every chart takes one column and cards in a row share one height (grid stretch + a flex body that centres the plot). A lone chart, an odd one out on the last row, or `span: 5|6` takes the full width.
+  const ordered = [...trend, ...rest]; const n = ordered.length;
+  const full = (c, i) => (c.span ? c.span >= 5 : n === 1 || (n % 2 === 1 && i === n - 1));
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-6 gap-4" data-os-charts>
-      {[...trend, ...rest].map((c) => (
-        <motion.div key={c.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }} className={`${span(c)} ${CARD} p-5`}>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch" data-os-charts>
+      {ordered.map((c, i) => (
+        <motion.div key={c.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }} className={`${full(c, i) ? 'lg:col-span-2' : ''} ${CARD} p-5 flex flex-col min-w-0`} data-os-chart-card>
           <div className="flex items-baseline justify-between gap-3 mb-4">
             <h3 className={SECTION_TITLE}>{c.title}</h3>
             {c.caption && <span className="text-[11px] text-ink-3 truncate">{c.caption}</span>}
           </div>
-          {loading ? <ChartSkeleton height={c.type === 'trend' ? 220 : 180} /> : c.type === 'trend' ? <TrendChart chart={c} rows={data[c.entity] ?? []} user={user} /> : c.type === 'funnel' ? <FunnelChart chart={c} rows={data[c.entity] ?? []} user={user} /> : <BreakdownChart chart={c} rows={data[c.entity] ?? []} user={user} />}
+          <div className="flex-1 min-w-0 flex flex-col justify-center">
+            {loading ? <ChartSkeleton height={c.type === 'trend' ? 220 : 180} /> : c.type === 'trend' ? <TrendChart chart={c} rows={data[c.entity] ?? []} user={user} /> : c.type === 'funnel' ? <FunnelChart chart={c} rows={data[c.entity] ?? []} user={user} /> : <BreakdownChart chart={c} rows={data[c.entity] ?? []} user={user} />}
+          </div>
           {c.footer && <p className="mt-3 pt-3 border-t border-[color:var(--hair-5)] text-[12px] text-ink-3">{c.footer}</p>}
         </motion.div>
       ))}

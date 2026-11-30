@@ -1,10 +1,11 @@
 // Toolbar — the ONE search + filters row every table uses. Same height (CONTROL_HEIGHT), same gap, same order on every page:
 // [search (fills, max 360px)] [filter] [filter] … [period chips] [view toggle] [count, right-aligned].
+// Column filters are multi-select (OR within a column; `active[column]` is an array).
 // Wraps cleanly on mobile: search full width, filters in a row. Chips and the toggle are not `.os-control`, so the
 // gate's height/centre checks apply to the fields only.
 import { selectProps } from '../config/popup';
 import { Input, Select } from 'antd';
-import { Search, X } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { Chip } from '../components/ui/primitives';
 import { where } from './formula';
 import { useT } from '../i18n';
@@ -27,15 +28,20 @@ export default function Toolbar({ label, q, setQ, filters = [], rows = [], activ
         onChange={(e) => setQ(e.target.value)}
         placeholder={`${t('Search')} ${String(t(label)).toLowerCase()}…`}
         prefix={<Search className="w-4 h-4 text-ink-4" aria-hidden />}
-        className="os-control w-full sm:w-auto sm:flex-1 sm:min-w-[140px] sm:max-w-[360px]"
+        className="os-control os-search w-full sm:w-auto sm:flex-1 sm:min-w-[140px] sm:max-w-[360px]"
         aria-label={`${t('Search')} ${t(label)}`}
       />
       {specs.map((f) => (
         <Select
           {...selectProps}
           key={f.column}
+          mode="multiple"
           allowClear
-          value={active[f.column] || undefined}
+          maxTagCount={0}
+          maxTagPlaceholder={(om) => `${labelOf(t, f.column, f.label)} · ${om.length}`}
+          showSearch={false}
+          menuItemSelectedIcon={<Check className="w-3.5 h-3.5" aria-hidden />}
+          value={Array.isArray(active[f.column]) ? active[f.column] : []}
           placeholder={labelOf(t, f.column, f.label)}
           options={optionsOf(f)}
           onChange={(v) => setActive({ ...active, [f.column]: v })}

@@ -1,11 +1,8 @@
 import { useT } from '../i18n';
 import { useNarrow } from '../hooks/useNarrow';
-import { motion } from 'framer-motion';
 import * as Icons from 'lucide-react';
-import GlassStatCard from '../components/GlassStatCard';
-import { StatCardSkeleton } from '../components/Skeleton';
 import { evalFormula, formatValue } from './formula';
-import { toneOf } from '../components/ui/primitives';
+import { toneOf, Progress } from '../components/ui/primitives';
 import { cn } from '../utils/cn';
 import { PAGES } from '../config/pages';
 import { accessOf } from '../context/AuthContext';
@@ -51,25 +48,41 @@ export function kpiValue(k, data, user) {
   return evalFormula(k.formula, rows, user);
 }
 
-// The strip (audit M1): one 64px row above a list, every item a filter, the list starts above the fold.
-// Tiles stay for the overview, where the numbers are the page.
-function Strip({ kpis, data, loading, user, selected, onSelect }) {
+// The KPI bar (brief 4): ONE horizontal container, equal sections, hairline vertical separators, no icons, no per-item borders or
+// shadows. A single row on desktop; a two-column grid on phones. Every number that has a list behind it is a button that opens
+// or filters it. `layout` ('strip' above a list, 'tiles' on a page without one) only decides whether the tone colours every live
+// state (strip) or just the declared alerts (tiles) — the markup is the same on every page.
+function KpiBar({ kpis, data, loading, user, selected, onSelect, layout, narrowVp }) {
   const t = useT(); const navigate = useNavigate();
   return (
-    <div className="card flex items-stretch overflow-x-auto scrollbar-hide divide-x divide-surface-border" data-os-kpis data-os-kpi-layout="strip">
+    <div className="os-kpibar" style={{ '--kpi-n': Math.min(kpis.length, 6) }} data-os-kpis data-os-kpi-layout={layout}>
       {kpis.map((k) => {
         const rows = data[k.entity] ?? []; const raw = loading ? null : evalFormula(k.formula, rows, user);
-        const semantic = k.tone === 'auto' ? toneOf(k.label) : (k.tone ?? 'neutral');
-        const live = raw !== null && Number(raw) !== 0 && (semantic === 'bad' || semantic === 'warn' || semantic === 'ok');
+        const semantic = k.tone === 'auto' || layout === 'tiles' ? toneOf(k.label) : (k.tone ?? 'neutral');
+        const live = raw !== null && Number(raw) !== 0 && (semantic === 'bad' || semantic === 'warn' || semantic === 'ok') && (layout === 'strip' || !!k.alert);
         const on = selected !== undefined && selected === k.label; const link = onSelect && k.filter ? null : kpiLink(k, user); const click = (onSelect && k.filter) || !!link;
-        return (
-          <button key={k.label} type="button" disabled={!click} aria-pressed={onSelect && k.filter ? (on ? 'true' : 'false') : undefined} data-os-metric={k.metric} data-os-kpi-label={t(k.label)} data-kpi-value={raw ?? ''} data-os-kpi-link={link ?? undefined} title={link ? `Open ${t(k.label)}` : undefined}
-            onClick={link ? () => navigate(link) : click ? () => onSelect(on ? null : k) : undefined}
-            className={cn('no-pill flex flex-col justify-center min-w-[128px] flex-1 px-4 h-16 text-left transition-colors', click && 'hover:bg-black/[0.02] cursor-pointer', !click && 'cursor-default', on && 'bg-primary-50/70 shadow-[inset_0_-2px_0_var(--primary)]')}>
-            <span className="text-[12px] font-medium text-ink-3 truncate">{t(k.label)}</span>
-            <span className={cn('text-[20px] font-semibold tabular leading-tight truncate', live ? { bad: 'text-bad-text', warn: 'text-warn-text', ok: 'text-ok-text' }[semantic] : 'text-ink')}>{loading ? '…' : formatValue(raw, k.format === 'money' && raw >= 100000 ? 'money_l' : k.format)}</span>
-          </button>
+        const label = t(k.label);
+        const sub = loading ? undefined : extra(k.sub ?? k.subtitle, rows, user);
+        const progress = !loading && k.progress ? { value: num(k.progress.value ?? k.formula, rows, user), of: num(k.progress.of, rows, user), tone: k.progress.tone } : undefined;
+        const fmt = k.format === 'money' && raw >= 100000 && (layout === 'strip' || narrowVp) ? 'money_l' : k.format;
+        const shown = loading ? '…' : formatValue(raw, fmt);
+        const props = {
+          'data-os-metric': k.metric, 'data-os-kpi-label': label, 'data-kpi-value': raw ?? '', 'data-os-kpi-link': link ?? undefined, 'data-os-kpi-item': '',
+          title: link ? `Open ${label}` : undefined,
+          className: cn('os-kpibar__item no-pill', click && 'is-click', on && 'is-on'),
+        };
+        const body = (
+          <>
+            <span className="os-kpibar__label" title={label}>{label}</span>
+            <span className={cn('os-kpibar__value tabular', live && { bad: 'text-bad-text', warn: 'text-warn-text', ok: 'text-ok-text' }[semantic])} title={typeof shown === 'string' ? shown : undefined}>{shown}</span>
+            {sub && <span className="os-kpibar__sub" title={String(sub)}>{sub}</span>}
+            {progress && <span className="os-kpibar__progress"><Progress compact value={progress.value} of={progress.of} tone={progress.tone ?? 'brand'} /></span>}
+          </>
         );
+        return click
+          ? <button key={k.label} type="button" aria-pressed={onSelect && k.filter ? (on ? 'true' : 'false') : undefined} {...props}
+              onClick={link ? () => navigate(link) : () => onSelect(on ? null : k)}>{body}</button>
+          : <div key={k.label} {...props}>{body}</div>;
       })}
     </div>
   );
@@ -77,28 +90,6 @@ function Strip({ kpis, data, loading, user, selected, onSelect }) {
 
 export default function Kpis({ kpis, data, loading, user, selected, onSelect, layout = 'tiles' }) {
   const narrowVp = useNarrow();
-  const t = useT(); const navigate = useNavigate();
-  if (layout === 'strip') return <Strip kpis={kpis} data={data} loading={loading} user={user} selected={selected} onSelect={onSelect} />;
-  const cols = Math.min(kpis.length, 6);
-  return (
-    <motion.div variants={containerVariants} initial="initial" animate="animate" className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-${cols} gap-3`} data-os-kpis>
-      {loading ? kpis.map((_, i) => <motion.div key={i} variants={itemVariants}><StatCardSkeleton /></motion.div>) : kpis.map((k) => {
-        const rows = data[k.entity] ?? [];
-        const raw = evalFormula(k.formula, rows, user);
-        const narrowMoney = k.format === 'money' && raw >= 100000 && narrowVp;
-        const progress = k.progress ? { value: num(k.progress.value ?? k.formula, rows, user), of: num(k.progress.of, rows, user), tone: k.progress.tone } : undefined;
-        return (
-          <motion.div key={k.label} variants={itemVariants}>
-            <GlassStatCard
-              icon={icon(k.icon)} label={t(k.label)} value={formatValue(raw, narrowMoney ? 'money_l' : k.format)}
-              alert={k.alert && raw > 0} subtitle={extra(k.sub ?? k.subtitle, rows, user)} tone={k.tone} progress={progress} metric={k.metric}
-              selected={selected !== undefined && selected === k.label}
-              link={onSelect && k.filter ? null : kpiLink(k, user)}
-              onClick={onSelect && k.filter ? () => onSelect(selected === k.label ? null : k) : (kpiLink(k, user) ? () => navigate(kpiLink(k, user)) : undefined)}
-            />
-          </motion.div>
-        );
-      })}
-    </motion.div>
-  );
+  if (!kpis?.length) return null;
+  return <KpiBar kpis={kpis} data={data} loading={loading} user={user} selected={selected} onSelect={onSelect} layout={layout === 'strip' ? 'strip' : 'tiles'} narrowVp={narrowVp} />;
 }
