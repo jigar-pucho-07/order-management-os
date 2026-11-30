@@ -34,6 +34,8 @@ const nextConfig = {
   // v5.1: the image optimizer is off: nothing here resizes images (the icons are files), so /_next/image is surface without use.
   images: { unoptimized: true },
   reactStrictMode: true,
+  // next upgrade --agent=security (16.4.3 → 16.4.6, 2026-11-30): marks this app as upgraded by the security agent.
+  experimental: { agentUpgrade: 'security' },
   // The native argon2 binding stays in node_modules for the standalone tracer; it is never bundled into the browser.
   serverExternalPackages: ['@node-rs/argon2', 'pg'],
   // skill_gate.py shares one node_modules across the seven worked examples through a symlink; Turbopack needs the
