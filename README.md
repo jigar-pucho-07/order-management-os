@@ -26,7 +26,6 @@ Everything that leaves the app goes through **Pucho AI Studio** workflows (2 her
 pucho-order-os/   (repository root)
 ├── .claude/
 ├── app/                           The Next.js application
-│   ├── .ui-lock/
 │   ├── db/                        schema.sql, roles.sql, rls.sql, seed/ (demo rows)
 │   │   ├── seed/                  Demo rows as CSV + manifest
 │   │   ├── rls.sql
@@ -266,4 +265,4 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs a89b72ccbff08de7625a1d70141366b04235ee783e0b2e3f3558368416541a44 · text 75a8db1f459b6fc9 -->
+<!-- pucho-os readme: kit 5.1.2 · inputs 423c3fc2c4d719d3ef5c2f5ae7670edf57cf1bdc678cff6856bda8ed044214ce · text 03c217106fdc962a -->
