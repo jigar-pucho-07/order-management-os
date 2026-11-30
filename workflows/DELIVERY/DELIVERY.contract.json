@@ -1,6 +1,7 @@
 {
   "flow": "DELIVERY",
   "covers": [
+    "R9",
     "R10",
     "R11"
   ],
@@ -21,7 +22,8 @@
     "receive_DELIVERY=webhook:trigger",
     "respond_DELIVERY=webhook:respond",
     "persist_DELIVERY_deliver=http:write",
-    "dispatch_DELIVERY_deliver=pucho-whatsapp:write"
+    "dispatch_DELIVERY_deliver=pucho-whatsapp:write",
+    "persist_DELIVERY_ready=http:write"
   ],
   "unverified_outputs": []
 }

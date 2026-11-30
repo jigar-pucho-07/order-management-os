@@ -252,6 +252,7 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 - Open in `docs/security.md`: The one shared `INBOUND_TOKEN` set (`deploy/<slug>.env`, or Settings → Inbound token): the flows the app calls receive it with every call; the others carry it written in by `build_deploy.py` (`INBOUND_TOKEN_<FLOW>` is an optional per-flow override).
 - Open in `docs/security.md`: `WEBHOOK_AUTH_OTP` wired (until then the login page offers no one-time code; codes are never logged).
 - Open in `docs/security.md`: First real deploy on CP Portal with `deploy/deploy-ready.zip` from `build_deploy.py` (Build Type Dockerfile; `deploy/UPLOAD.md`).
+- Credit estimate gap: counted credits/run (base 1 per executed step, router free) exceed the declared value by more than 1.5× on 1 action(s) — the AI step's multiplier per model tier is the unconfirmed part (flow/credit-table.md); say so to the client
 - SEED_DATA: UNVERIFIED outputs — SEED_DATA: the output of a FAILED http step under Continue on Failure (the app's 4xx / 5xx report) is read defensively — UNVERIFIED until one test-panel run with a used key answers 403
 - **Not built in this version:**
   - Live Zomato and Swiggy partner APIs — the payload shape needs signed partner access (gap G1); v1 normalises the n8n's assumed shape
@@ -264,4 +265,4 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs 6f4149971af236edf7c4a7d69879f5f4c5fce32a1747a1aed20677d40fa1eded · text 44e0c97d9598b530 -->
+<!-- pucho-os readme: kit 5.1.2 · inputs aed0f4d8623710c0da7ad775bc61c9c8fbb773e5e76d711234830c5cd336e88a · text 98a4e4f952f66ba1 -->
