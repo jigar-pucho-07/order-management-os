@@ -1,0 +1,22 @@
+{
+  "channel": "zomato",
+  "order": {
+    "id": "7781204",
+    "customer": {
+      "name": "Rohan Deshpande",
+      "mobile": "+91 98220 11245",
+      "address": "Flat 302, Sai Heights, Baner Road, Pune 411045"
+    },
+    "items": [
+      {
+        "item_name": "Paneer Butter Masala",
+        "quantity": 2
+      },
+      {
+        "name": "Butter Naan",
+        "quantity": 4
+      }
+    ],
+    "order_total": "786"
+  }
+}

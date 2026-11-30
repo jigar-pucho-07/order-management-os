@@ -1,0 +1,9 @@
+{
+  "order_id": "ORD-2026-0413",
+  "customer_name": "Meera Iyer",
+  "customer_phone": "+919881266540",
+  "items_summary": "1x Paneer Tikka, 2x Tandoori Roti",
+  "confirmed": true,
+  "transcript": "AI: Namaste Meera ji … confirm kar dein?\nCustomer: Haan, confirm hai.",
+  "duration": 41
+}

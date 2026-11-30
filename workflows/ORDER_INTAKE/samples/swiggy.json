@@ -1,0 +1,21 @@
+{
+  "order": {
+    "order_id": "SWG-55120932",
+    "customer": {
+      "name": "Aditya Kale",
+      "contact_number": "9765400318"
+    },
+    "order_items": [
+      {
+        "name": "Veg Thali",
+        "quantity": 1
+      },
+      {
+        "name": "Masala Chaas",
+        "quantity": 1
+      }
+    ],
+    "grand_total": 289,
+    "delivery_address": "Office 5, Baner IT Park, Pune 411045"
+  }
+}

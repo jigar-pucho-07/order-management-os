@@ -1,0 +1,51 @@
+{
+  "flow": "ORDER_INTAKE",
+  "covers": [
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "R5",
+    "R6",
+    "R17"
+  ],
+  "connections": "portable",
+  "fire_and_forget": false,
+  "allow_pieces": [
+    "http",
+    "pucho-whatsapp",
+    "webhook"
+  ],
+  "allow_names": [
+    "catch_webhook",
+    "return_response",
+    "send_request",
+    "send_text_message"
+  ],
+  "require_capabilities": [
+    "receive_order=webhook:trigger",
+    "read_team=step_team_read:http:read",
+    "normalise=step_prepare:code:transform",
+    "persist_order=step_order_insert:http:write",
+    "route_duplicate=step_router:router:route",
+    "answer_duplicate=step_duplicate_done:webhook:respond",
+    "log_refused=step_refused_activity:http:write",
+    "answer_refused=step_refused_done:webhook:respond",
+    "alert_owner=step_owner_whatsapp:pucho-whatsapp:write",
+    "alert_kitchen=step_kitchen_whatsapp:pucho-whatsapp:write",
+    "request_call=step_bridge_call:http:write",
+    "summarise=step_outcome:code:transform",
+    "log_call=step_call_insert:http:write",
+    "order_calling=step_order_calling:http:write",
+    "log_activity=step_activity_insert:http:write",
+    "answer_done=step_done:webhook:respond"
+  ],
+  "unverified_outputs": [
+    "Zomato / Swiggy payload field paths — the n8n's ASSUMED partner shapes (os.yaml gap G1)",
+    "pucho-whatsapp send_text_message output on success and on failure (continue-on-failure) — read defensively by stepOk()",
+    "the http piece's output when a request fails under continue-on-failure (the 409 duplicate is matched on error / status / message containing 409; anything else unmatched = 'refused', nothing sent)",
+    "the Sarvam bridge contract: endpoint, Bearer auth, answer shape; the bridge must echo our Order_ID as order_id on the callback",
+    "trigger['queryParams'] as the path of ?channel= on catch_webhook"
+  ],
+  "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability)."
+}

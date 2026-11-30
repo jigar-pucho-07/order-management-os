@@ -1,0 +1,47 @@
+{
+  "flow": "CALL_RESULT",
+  "covers": [
+    "R7",
+    "R8",
+    "R13",
+    "R17"
+  ],
+  "connections": "portable",
+  "fire_and_forget": false,
+  "allow_pieces": [
+    "http",
+    "pucho-whatsapp",
+    "webhook"
+  ],
+  "allow_names": [
+    "catch_webhook",
+    "return_response",
+    "send_request",
+    "send_text_message"
+  ],
+  "require_capabilities": [
+    "receive_result=webhook:trigger",
+    "read_team=step_team_read:http:read",
+    "check=step_check:code:transform",
+    "route_valid=step_router:router:route",
+    "answer_invalid=step_invalid_done:webhook:respond",
+    "order_result=step_order_result:http:write",
+    "route_result=step_result_router:router:route",
+    "call_confirmed=step_call_confirmed:http:write",
+    "kitchen_start=step_confirmed_whatsapp:pucho-whatsapp:write",
+    "log_confirmed=step_confirmed_activity:http:write",
+    "answer_confirmed=step_confirmed_done:webhook:respond",
+    "call_not_confirmed=step_call_cancelled:http:write",
+    "owner_cancelled=step_cancelled_whatsapp:pucho-whatsapp:write",
+    "log_cancelled=step_cancelled_activity:http:write",
+    "answer_cancelled=step_cancelled_done:webhook:respond",
+    "log_unapplied=step_unapplied_activity:http:write",
+    "answer_unapplied=step_unapplied_done:webhook:respond"
+  ],
+  "unverified_outputs": [
+    "the Sarvam bridge callback body: order_id, confirmed (boolean or 'true'/'yes'), transcript, duration (seconds) — duration / transcript keys ASSUMED",
+    "pucho-whatsapp send_text_message output on success and on failure (continue-on-failure)",
+    "the http piece's output when a PATCH fails under continue-on-failure (a failed order patch routes to 'order not updated')"
+  ],
+  "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability)."
+}

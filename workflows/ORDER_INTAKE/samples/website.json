@@ -1,0 +1,18 @@
+{
+  "channel": "website",
+  "order_id": "WEB-1049",
+  "customer_name": "Meera Iyer",
+  "customer_phone": "98812 66540",
+  "items": [
+    {
+      "name": "Paneer Tikka",
+      "qty": 1
+    },
+    {
+      "name": "Tandoori Roti",
+      "qty": 2
+    }
+  ],
+  "total_amount": 330,
+  "delivery_address": "Royal Palms, Sus Road, Pune 411021"
+}
