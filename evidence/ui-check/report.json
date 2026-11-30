@@ -1,10 +1,13 @@
 {
   "os": "Pucho Order OS",
-  "status": "pass",
+  "status": "fail",
   "viewport": "desktop",
-  "passed": 579,
-  "failed": 0,
-  "failures": [],
+  "passed": 577,
+  "failed": 2,
+  "failures": [
+    "AV1: role admin: the avatar shows ['JP'] for \u201cAnjali Kulkarni\u201d \u2014 expected the initials ['A', 'AK']",
+    "AV1: signed-in shell: the avatar shows ['JP'] for \u201cAnjali Kulkarni\u201d \u2014 expected the initials ['A', 'AK']"
+  ],
   "warnings": [],
   "theme": "light",
   "skipped": [],
