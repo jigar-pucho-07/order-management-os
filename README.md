@@ -54,8 +54,11 @@ pucho-order-os/   (repository root)
 ├── evidence/                      Gate outputs: ui-check, validate-inputs, check.txt
 ├── scripts-local/
 ├── tests/                         Contract tests (`test_os.py`)
+├── tools/
 ├── workflows/                     One folder per Studio flow: contract, checklist and the importable JSON
+│   ├── CALL_RESULT/               contract.md, contract.json, CHECKLIST, importable JSON
 │   ├── DELIVERY/                  contract.md, contract.json, CHECKLIST, importable JSON
+│   ├── ORDER_INTAKE/              contract.md, contract.json, CHECKLIST, importable JSON
 │   └── SEED_DATA/                 contract.md, contract.json, CHECKLIST, importable JSON
 ├── .gitattributes
 ├── .gitignore
@@ -75,7 +78,7 @@ Left out of git on purpose: every `.env`, `deploy/` (it holds the upload bundle 
 | Sign-in | `/login` | Email + password (argon2id), database session cookie, rate limit; one-time code when `WEBHOOK_AUTH_OTP` is set. First sign-in on a new database is the temporary administrator's set-up (see `deploy/UPLOAD.md`) | Everyone | — |
 | Overview | `/` | Today's orders, what needs attention, and how the channels are doing | Owner | `patch:orders` |
 | Orders | `/orders` | Every order from Website, Zomato and Swiggy | Owner | `patch:orders` |
-| Kitchen | `/kitchen` | Confirmed orders to cook, oldest first | Owner, Kitchen | `patch:orders` |
+| Kitchen | `/kitchen` | Confirmed orders to cook, oldest first | Owner, Kitchen | `DELIVERY.ready` |
 | Delivery | `/delivery` | Ready orders to take out | Owner, Delivery | `DELIVERY.deliver` |
 | Confirmation calls | `/calls` | Every AI confirmation call, its outcome and transcript | Owner | — |
 | Customers | `/customers` | Each customer's orders, spend and last order | Owner | — |
@@ -131,7 +134,7 @@ Every other action is a Server Action (`src/app/actions.ts`), with the role chec
 
 | Flow (Studio name) | Trigger | What it does | Env var |
 |---|---|---|---|
-| `Pucho Order OS - DELIVERY` | Webhook called by the app on each action | Actions `deliver`; writes `orders` (covers R10, R11) | `WEBHOOK_DELIVERY` (simulated until set) |
+| `Pucho Order OS - DELIVERY` | Webhook called by the app on each action | Actions `deliver`, `ready`; writes `orders` (covers R9, R10, R11) | `WEBHOOK_DELIVERY` (simulated until set) |
 | `Pucho Order OS - SEED_DATA` | Inbound webhook: the owner posts an `.sql` file (text or https link) + a one-time key from Settings → Allow a seed load | Loads the file through `POST /api/seed` in one transaction (rows of this OS's own tables only) and returns the app's report; every load is listed in Settings and `seed_runs` | — (kernel flow: import and publish it; `workflows/SEED_DATA/SEED_DATA.CHECKLIST.md`) |
 
 **External calls:**
@@ -261,4 +264,4 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs 9df0f13ef0bcf2803b37128cd596def01fc6eb988e866fc52be29fc9fb488d1f · text 519c7b13955fcedd -->
+<!-- pucho-os readme: kit 5.1.2 · inputs 6f4149971af236edf7c4a7d69879f5f4c5fce32a1747a1aed20677d40fa1eded · text 44e0c97d9598b530 -->

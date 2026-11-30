@@ -2,6 +2,7 @@
 | # | area | step | expected |
 |---|---|---|---|
 | T1 | DELIVERY.deliver | call with the sample payload | result keys ok; row in orders, audit_log |
+| T2 | DELIVERY.ready | call with the sample payload | result keys ok; row in orders, audit_log |
 | U1 | login | each persona signs in | sees only its pages; sign-out works |
 | U2 | every page | demo data | KPIs, charts, table, search, export, each modal succeeds with a toast |
 | U3 | detail routes | open from an id link | fields, related tables, custom sections |

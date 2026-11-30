@@ -1,11 +1,11 @@
 {
-  "total_credits": 15126.0,
+  "total_credits": 19445.0,
   "range": [
-    10588.199999999999,
-    19663.8
+    13611.5,
+    25278.5
   ],
   "rate": 0.3,
-  "rupees": 4537.8,
+  "rupees": 5833.5,
   "rows": [
     {
       "workflow": "DELIVERY",
@@ -16,29 +16,41 @@
       "declared_run": 7.0,
       "model": "none",
       "sends": "whatsapp",
-      "source": "flow json",
+      "source": "declared",
       "credits_month": 15120.0
+    },
+    {
+      "workflow": "DELIVERY",
+      "action": "ready",
+      "trigger": "ready from the OS",
+      "runs": 2160.0,
+      "credits_run": 2.0,
+      "declared_run": 2.0,
+      "model": "none",
+      "sends": null,
+      "source": "declared",
+      "credits_month": 4320.0
     },
     {
       "workflow": "SEED_DATA",
       "action": "load",
       "trigger": "the owner sends a seed file (key from Settings \u2192 Allow a seed load)",
       "runs": 1.0,
-      "credits_run": 6.0,
+      "credits_run": 5.0,
       "declared_run": 5.0,
       "model": "none",
       "sends": null,
-      "source": "flow json",
-      "credits_month": 6.0
+      "source": "table default",
+      "credits_month": 5.0
     }
   ],
   "by_flow": {
-    "DELIVERY": 15120.0,
-    "SEED_DATA": 6.0
+    "DELIVERY": 19440.0,
+    "SEED_DATA": 5.0
   },
   "unverified_steps": {},
-  "total_month": 15126.0,
-  "declared_month": 15125.0,
-  "counted": true,
-  "gap_ratio": 1.0000661157024793
+  "total_month": 19445.0,
+  "declared_month": 19445.0,
+  "counted": false,
+  "gap_ratio": 1.0
 }

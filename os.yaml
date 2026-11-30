@@ -4,7 +4,9 @@
 # Automation split (rule zero): order intake (3 channels → normalise → write → WhatsApp owner + kitchen → Sarvam call) and the
 # Sarvam call result (confirmed → kitchen / not → owner) are external-webhook pipelines built by tools/build_order_flows.py
 # (method/ai-pipeline.md custom path) — no AI step in either: every field mapping is code. The review WhatsApp on delivery is a
-# plain os.yaml action (DELIVERY.deliver). Ready, manual confirm / cancel, tasks and team are the app's own writes (direct).
+# plain os.yaml action (DELIVERY.deliver). Manual confirm / cancel (Owner only), tasks and team are the app's own writes (direct).
+# Security round 1 (docs/security-fixes.md): Mark ready is the flow action DELIVERY.ready (SA-04 — Kitchen holds no direct patch of
+# orders); the review WhatsApp's recipient is looked up from the stored order and its words come from the record (SA-03).
 os:
   name: Pucho Order OS
   slug: pucho-order-os
@@ -180,21 +182,32 @@ header:
 
 flows:
   - name: DELIVERY
-    covers: [R10, R11]
+    covers: [R9, R10, R11]
     trigger: { tool: webhook, name: catch_webhook, auth: none }
     constants: { review_link: "https://g.page/r/spice-route-kitchen-pune/review" }
     writes: [orders]
     actions:
       - name: deliver
         model: none
-        payload: { Order_ID: string, Customer_Name: string, Customer_Phone: string, Delivered_By: string }
-        sends: { tool: whatsapp, to: Customer_Phone, template: { name: order_review_request, variables: { "1": "{{Customer_Name}}", "2": "{{Order_ID}}", "3": "{{constants.review_link}}" } } }
+        payload: { Order_ID: string, To: string, Delivered_By: string }
+        # SA-03: the recipient is looked up by the server from the stored order (resolveSend → payload.To); the template's words come
+        # only from the order id and a constant — never from a customer field the browser could send.
+        sends: { tool: whatsapp, to: { entity: orders, match: Order_ID, by: Order_ID, column: Customer_Phone }, template: { name: order_review_request, variables: { "1": "{{Order_ID}}", "2": "{{constants.review_link}}" } } }
         result: { ok: boolean }
-        rules: ["Status Delivered, Delivered_At now, Review_Sent Yes — only from Ready (stage machine)", "Template order_review_request: Hi {{1}}, your order {{2}} has been delivered. We would love your feedback — please take 30 seconds to share a review: {{3}}. Thank you for ordering with us!"]
+        rules: ["Status Delivered, Delivered_At now, Review_Sent Yes — only from Ready (stage machine); the only payload column written is Delivered_By", "Template order_review_request: Hi, your order {{1}} has been delivered. We would love your feedback — please take 30 seconds to share a review: {{2}}. Thank you for ordering with us!"]
         typical_seconds: 4
         credits: 7
         runs_per_month: 2160
-        effect: { patch: orders, fill: { Status: Delivered, Delivered_At: now, Review_Sent: "Yes" } }
+        effect: { patch: orders, only: [Delivered_By], fill: { Status: Delivered, Delivered_At: now, Review_Sent: "Yes" } }
+      - name: ready
+        model: none
+        payload: { Order_ID: string }
+        result: { ok: boolean }
+        rules: ["Status Ready — only from Confirmed - Preparing (stage machine); no payload column is written (SA-04: the Kitchen role holds this action, not a patch of the order)"]
+        typical_seconds: 2
+        credits: 2
+        runs_per_month: 2160
+        effect: { patch: orders, only: [], fill: { Status: Ready } }
 
 pages:
   - id: overview
@@ -256,7 +269,7 @@ pages:
       - { type: kpis, kpis: [ { metric: preparing }, { metric: awaiting } ] }
       - { type: table, label: To cook, where: "Status=Confirmed - Preparing", columns: [ { key: Order_ID, type: id }, { key: Items_Summary, header: Items, type: text, grow: true }, { key: Channel, type: tag }, { key: Confirmed_At, header: Confirmed, type: date, time: true }, { key: Status, type: badge } ], search: [Order_ID, Items_Summary], actions: { row: [mark_ready] }, views: [cards, table], card: { title: Order_ID, subtitle: [Channel], badge: Status, fields: [ { key: Items_Summary, label: Items, icon: UtensilsCrossed }, { key: Confirmed_At, label: Confirmed, icon: Clock } ], actions: [mark_ready] }, empty: { title: Nothing to cook, reason: "Orders appear here as soon as the customer confirms on the call." } }
     modals:
-      - { id: mark_ready, kind: status, title: Mark ready, direct: patch, covers: [R9], summary: [Order_ID, Items_Summary], submit: Ready for pickup, success: "Marked ready — delivery can take it", fields: [ { key: Status, label: Status, type: select, options: [Ready], default: Ready, required: true } ] }
+      - { id: mark_ready, kind: status, title: Mark ready, flow: DELIVERY, action: ready, covers: [R9], summary: [Order_ID, Items_Summary], pass: [Order_ID], submit: Ready for pickup, success: "Marked ready — delivery can take it", fields: [] }
 
   - id: delivery
     group: Service
@@ -271,7 +284,7 @@ pages:
       - { type: kpis, kpis: [ { metric: ready }, { label: Delivered today, formula: "count where Status=Delivered and Delivered_At in last 1 days", icon: CheckCircle2 } ] }
       - { type: table, label: Ready to deliver, where: "Status=Ready", columns: [ { key: Order_ID, type: id }, { key: Customer_Name, header: Customer, type: text, sub: Customer_Phone }, { key: Delivery_Address, header: Address, type: truncate }, { key: Total_INR, header: Collect, type: money }, { key: Status, type: badge } ], search: [Order_ID, Customer_Name, Delivery_Address], actions: { row: [deliver] }, views: [cards, table], card: { title: Customer_Name, subtitle: [Order_ID], badge: Status, fields: [ { key: Delivery_Address, label: Address, icon: MapPin }, { key: Customer_Phone, label: Phone, icon: Phone }, { key: Total_INR, label: Collect, icon: IndianRupee } ], actions: [deliver] }, empty: { title: Nothing ready yet, reason: "Orders appear here when the kitchen marks them ready." } }
     modals:
-      - { id: deliver, kind: status, title: Mark delivered, flow: DELIVERY, action: deliver, covers: [R10, R11], summary: [Customer_Name, Delivery_Address], pass: [Order_ID, Customer_Name, Customer_Phone], submit: Delivered — ask for a review, pending: "Sending the review request…", success: "Delivered — review request sent on WhatsApp", fields: [ { key: Delivered_By, label: Delivered by, type: select, options_from: team.Name, required: true } ] }
+      - { id: deliver, kind: status, title: Mark delivered, flow: DELIVERY, action: deliver, covers: [R10, R11], summary: [Customer_Name, Delivery_Address], pass: [Order_ID], submit: Delivered — ask for a review, pending: "Sending the review request…", success: "Delivered — review request sent on WhatsApp", fields: [ { key: Delivered_By, label: Delivered by, type: select, options_from: team.Name, required: true } ] }
 
   - id: calls
     group: Service

@@ -5,9 +5,9 @@
 //   PUBLIC_ENTITIES[page] / PUBLIC_ACTIONS[page]  what a `public: true` page may read and submit without a sign-in
 export const ENTITY_ACCESS = {"admin": ["*"], "kitchen": ["orders", "tasks", "team"], "delivery": ["orders", "tasks", "team"]};
 export const SCOPES = {};
-export const ACTIONS = {"admin": ["direct:insert:tasks", "direct:insert:team", "direct:patch:orders", "direct:patch:tasks", "direct:patch:team", "flow:DELIVERY.deliver"], "kitchen": ["direct:insert:tasks", "direct:patch:orders", "direct:patch:tasks"], "delivery": ["direct:insert:tasks", "direct:patch:tasks", "flow:DELIVERY.deliver"]};
+export const ACTIONS = {"admin": ["direct:insert:tasks", "direct:insert:team", "direct:patch:orders", "direct:patch:tasks", "direct:patch:team", "flow:DELIVERY.deliver", "flow:DELIVERY.ready"], "kitchen": ["direct:insert:tasks", "direct:patch:tasks", "flow:DELIVERY.ready"], "delivery": ["direct:insert:tasks", "direct:patch:tasks", "flow:DELIVERY.deliver"]};
 export const PUBLIC_ENTITIES = {};
 export const PUBLIC_ACTIONS = {};
 // v5.1 PAGE_ENTITIES[page] / PAGE_ACTIONS[page] — what each page reads and the write keys it declares (lib/roles.ts roleAccess)
 export const PAGE_ENTITIES = {"overview": ["activity", "orders"], "orders": ["activity", "calls", "orders"], "kitchen": ["orders"], "delivery": ["orders", "team"], "calls": ["calls"], "customers": ["orders"], "tasks": ["orders", "tasks", "team"], "team": ["team"], "activity": ["activity"], "settings": [], "users": []};
-export const PAGE_ACTIONS = {"overview": ["direct:patch:orders"], "orders": ["direct:patch:orders"], "kitchen": ["direct:patch:orders"], "delivery": ["flow:DELIVERY.deliver"], "calls": [], "customers": [], "tasks": ["direct:insert:tasks", "direct:patch:tasks"], "team": ["direct:insert:team", "direct:patch:team"], "activity": [], "settings": [], "users": []};
+export const PAGE_ACTIONS = {"overview": ["direct:patch:orders"], "orders": ["direct:patch:orders"], "kitchen": ["flow:DELIVERY.ready"], "delivery": ["flow:DELIVERY.deliver"], "calls": [], "customers": [], "tasks": ["direct:insert:tasks", "direct:patch:tasks"], "team": ["direct:insert:team", "direct:patch:team"], "activity": [], "settings": [], "users": []};

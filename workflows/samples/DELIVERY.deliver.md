@@ -3,8 +3,7 @@
 {
   "action": "deliver",
   "Order_ID": "<string>",
-  "Customer_Name": "<string>",
-  "Customer_Phone": "<string>",
+  "To": "<string>",
   "Delivered_By": "<string>"
 }
 ```

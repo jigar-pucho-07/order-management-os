@@ -20,7 +20,8 @@ _Generated 2026-11-30 from os.yaml._
 
 ## Workflows
 - **DELIVERY** — trigger `webhook.catch_webhook`; writes orders, audit_log
-  - `deliver` — model none, ~4s, ~7 credits; payload Order_ID, Customer_Name, Customer_Phone, Delivered_By → result ok
+  - `deliver` — model none, ~4s, ~7 credits; payload Order_ID, To, Delivered_By → result ok
+  - `ready` — model none, ~2s, ~2 credits; payload Order_ID → result ok
 
 ## Rules in code
 - ORDER_INTAKE (custom pipeline, tools/build_order_flows.py): one webhook per channel posts into one flow; a CODE node normalises the Website / Zomato / Swiggy payload (the n8n's three Code nodes, field paths ASSUMED for Zomato and Swiggy) into the order fields; the order is written through /api/data (idempotent on Channel + Channel_Order_Ref)

@@ -61,7 +61,7 @@ Data: **PostgreSQL** (one database per client, single-tenant) · security: **§1
 | Overview | Confirm order by hand | status: 2 fields · direct |
 | Orders | Confirm order by hand | status: 2 fields · direct |
 | Orders | Cancel order | status: 2 fields · direct |
-| Kitchen | Mark ready | status: 1 field · direct |
+| Kitchen | Mark ready | status: 0 fields · DELIVERY |
 | Delivery | Mark delivered | status: 1 field · DELIVERY |
 | Tasks | New task | create: 7 fields · direct |
 | Tasks | Edit task | edit: 4 fields · direct |
@@ -69,7 +69,7 @@ Data: **PostgreSQL** (one database per client, single-tenant) · security: **§1
 | Team & alerts | Edit team member | edit: 4 fields · direct |
 
 ## D7 · Flows and AI
-- **DELIVERY** — `webhook.catch_webhook`; actions deliver; no model call
+- **DELIVERY** — `webhook.catch_webhook`; actions deliver, ready; no model call
 - Rules in code: ORDER_INTAKE (custom pipeline, tools/build_order_flows.py): one webhook per channel posts into one flow; a CODE node normalises the Website / Zomato / Swiggy payload (the n8n's three Code nodes, field paths ASSUMED for Zomato and Swiggy) into the order fields; the order is written through /api/data (idempotent on Channel + Channel_Order_Ref); ORDER_INTAKE: the WhatsApp texts to the owner and kitchen are fixed templates filled in CODE from the order; recipients are the team rows with Role Owner / Kitchen, Active Yes and Order_Alerts Yes; ORDER_INTAKE: the Sarvam bridge is asked to call the customer (order id, name, phone, items, total, language hi-IN, callback URL); a calls row Requested is written and the order moves to Calling; every step's result is summarised into one activity row (Error when a send or the bridge failed); CALL_RESULT (custom pipeline): the bridge posts order_id + confirmed (boolean) + transcript; confirmed → order Confirmed - Preparing with Confirmed_At, call Confirmed, kitchen WhatsApp 'Start preparing'; not confirmed → order Cancelled - Not Confirmed with the reason, call Not Confirmed, owner WhatsApp; an activity row either way; Stage machine on orders: New → Calling → Confirmed - Preparing → Ready → Delivered; cancel only before Ready; Delivered needs Delivered_By; Cancelled needs Cancel_Reason
 
 ## D8 · Overview order

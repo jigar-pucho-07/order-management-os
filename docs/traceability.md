@@ -11,7 +11,7 @@ Every client requirement and where the OS covers it. `scaffold_os.py` refuses to
 | R6 | An AI call goes to the customer to confirm every new order | page calls; rule 3 |
 | R7 | A confirmed order moves to Confirmed - Preparing and the kitchen gets a Start preparing WhatsApp | rule 4 |
 | R8 | An unconfirmed order is marked Cancelled - Not Confirmed and the owner gets a WhatsApp | rule 4 |
-| R9 | The kitchen marks a prepared order Ready | page kitchen; page kitchen › modal mark_ready; rule 5 |
+| R9 | The kitchen marks a prepared order Ready | page kitchen; page kitchen › modal mark_ready; flow DELIVERY; rule 5 |
 | R10 | Delivery staff mark an order Delivered from the console; the time and the person are recorded | page delivery; page delivery › modal deliver; flow DELIVERY; rule 5 |
 | R11 | On delivery the customer gets a WhatsApp asking for a review, with the review link | page delivery; page delivery › modal deliver; flow DELIVERY |
 | R12 | The owner sees orders today, awaiting confirmation, preparing, revenue, orders by channel, the last 7 days and what needs attention | page overview; page orders; header |

@@ -546,7 +546,8 @@ export const PAGES = [
         "id": "mark_ready",
         "kind": "status",
         "title": "Mark ready",
-        "direct": "patch",
+        "flow": "DELIVERY",
+        "action": "ready",
         "covers": [
           "R9"
         ],
@@ -554,20 +555,12 @@ export const PAGES = [
           "Order_ID",
           "Items_Summary"
         ],
+        "pass": [
+          "Order_ID"
+        ],
         "submit": "Ready for pickup",
         "success": "Marked ready — delivery can take it",
-        "fields": [
-          {
-            "key": "Status",
-            "label": "Status",
-            "type": "select",
-            "options": [
-              "Ready"
-            ],
-            "default": "Ready",
-            "required": true
-          }
-        ]
+        "fields": []
       }
     ],
     "portal": "admin"
@@ -701,9 +694,7 @@ export const PAGES = [
           "Delivery_Address"
         ],
         "pass": [
-          "Order_ID",
-          "Customer_Name",
-          "Customer_Phone"
+          "Order_ID"
         ],
         "submit": "Delivered — ask for a review",
         "pending": "Sending the review request…",

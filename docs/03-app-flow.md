@@ -16,7 +16,7 @@ Shell per portal: admin=sidebar (`src/config/design.js`); nav from `src/config/n
 ## Workflow wiring (screen → flow.action)
 - Overview `/` → direct patch (Confirm order by hand)
 - Orders `/orders` → direct patch (Confirm order by hand), direct patch (Cancel order)
-- Kitchen `/kitchen` → direct patch (Mark ready)
+- Kitchen `/kitchen` → `DELIVERY.ready` (Mark ready)
 - Delivery `/delivery` → `DELIVERY.deliver` (Mark delivered)
 - Confirmation calls `/calls` → no workflow
 - Customers `/customers` → no workflow
