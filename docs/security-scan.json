@@ -14,21 +14,21 @@
     {
       "id": "W1",
       "severity": "Low",
-      "where": "workflows\\CALL_RESULT\\CALL_RESULT.json \u00b7 trigger (Sarvam bridge posts the call result {order_id, confirmed, transcript?, duration?})",
+      "where": "workflows\\CALL_RESULT\\CALL_RESULT.json \u00b7 trigger (Sarvam bridge posts the call result {order_id, confirmed, transcript?, duration?} to the signed callback URL (?ch=&ref=&t=))",
       "what": "`CALL_RESULT.json` webhook has no authentication \u2014 anyone who learns the URL can run it (the URL itself is the secret: it lives only in the app's server environment)",
       "fix": "Header Auth on the trigger with a secret the app sends from the environment; reject a missing/wrong secret in the first CODE node."
     },
     {
       "id": "W1",
       "severity": "Low",
-      "where": "workflows\\DELIVERY\\DELIVERY.json \u00b7 trigger (DELIVERY \u2014 UI \u2192 action (deliver))",
+      "where": "workflows\\DELIVERY\\DELIVERY.json \u00b7 trigger (DELIVERY \u2014 UI \u2192 action (deliver, ready))",
       "what": "`DELIVERY.json` webhook has no authentication \u2014 anyone who learns the URL can run it (the URL itself is the secret: it lives only in the app's server environment)",
       "fix": "Header Auth on the trigger with a secret the app sends from the environment; reject a missing/wrong secret in the first CODE node."
     },
     {
       "id": "W1",
       "severity": "Low",
-      "where": "workflows\\ORDER_INTAKE\\ORDER_INTAKE.json \u00b7 trigger (Order arrives \u2014 Website, Zomato or Swiggy (channel in body.channel or ?channel=))",
+      "where": "workflows\\ORDER_INTAKE\\ORDER_INTAKE.json \u00b7 trigger (Order arrives \u2014 Website, Zomato or Swiggy (channel in body.channel or ?channel=; key in X-Order-Key or body.key))",
       "what": "`ORDER_INTAKE.json` webhook has no authentication \u2014 anyone who learns the URL can run it (the URL itself is the secret: it lives only in the app's server environment)",
       "fix": "Header Auth on the trigger with a secret the app sends from the environment; reject a missing/wrong secret in the first CODE node."
     },
