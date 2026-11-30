@@ -26,6 +26,8 @@
     "receive_order=webhook:trigger",
     "read_team=step_team_read:http:read",
     "normalise=step_prepare:code:transform",
+    "answer_unauthorised=step_unauthorised_done:webhook:respond",
+    "answer_invalid=step_invalid_done:webhook:respond",
     "persist_order=step_order_insert:http:write",
     "route_duplicate=step_router:router:route",
     "answer_duplicate=step_duplicate_done:webhook:respond",
@@ -45,7 +47,9 @@
     "pucho-whatsapp send_text_message output on success and on failure (continue-on-failure) — read defensively by stepOk()",
     "the http piece's output when a request fails under continue-on-failure (the 409 duplicate is matched on error / status / message containing 409; anything else unmatched = 'refused', nothing sent)",
     "the Sarvam bridge contract: endpoint, Bearer auth, answer shape; the bridge must echo our Order_ID as order_id on the callback",
-    "trigger['queryParams'] as the path of ?channel= on catch_webhook"
+    "trigger['queryParams'] as the path of ?channel= on catch_webhook; trigger['headers'] as the path of X-Order-Key (lower- or mixed-case keys both read)",
+    "the http piece with an EMPTY url fails without sending anything (continue-on-failure) — how the bridge is skipped for a number we do not call",
+    "Zomato / Swiggy can send a fixed header or body field (X-Order-Key / key); if a partner cannot, it posts through a relay that adds it"
   ],
   "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability)."
 }
