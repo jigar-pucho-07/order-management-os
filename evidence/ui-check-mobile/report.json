@@ -1,10 +1,15 @@
 {
   "os": "Pucho Order OS",
-  "status": "pass",
+  "status": "fail",
   "viewport": "mobile",
-  "passed": 538,
-  "failed": 0,
-  "failures": [],
+  "passed": 534,
+  "failed": 4,
+  "failures": [
+    "AV1: role admin: the avatar shows ['JP'] for \u201cAnjali Kulkarni\u201d \u2014 expected the initials ['A', 'AK']",
+    "tasks \u203a new_task \u203a select #3: dropdown opens upward (top 446 < field bottom 678) \u2014 every list opens downward",
+    "tasks \u203a new_task \u203a select #4: dropdown opens upward (top 576 < field bottom 763) \u2014 every list opens downward",
+    "AV1: signed-in shell: the avatar shows ['JP'] for \u201cAnjali Kulkarni\u201d \u2014 expected the initials ['A', 'AK']"
+  ],
   "warnings": [],
   "theme": "light",
   "skipped": [],
