@@ -1,0 +1,696 @@
+{
+  "gate": "validate_inputs",
+  "kit": "v4.9",
+  "status": "pass",
+  "url": "http://127.0.0.1:3000",
+  "when": "2026-11-30 13:18:55",
+  "passed": 76,
+  "failed": 0,
+  "not_run": 0,
+  "cases": [
+    {
+      "entity": "orders",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "min",
+      "case": "Total_INR: below min 0 refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "datetime",
+      "case": "Placed_At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "one_of",
+      "case": "Channel: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Channel_Order_Ref: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Customer_Name: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "phone",
+      "case": "Customer_Phone: bad phone refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Customer_Phone: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Items_Summary: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "number",
+      "case": "Total_INR: letters in a number refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Delivery_Address: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "one_of",
+      "case": "Status: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "required",
+      "case": "Status: spaces only refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "datetime",
+      "case": "Confirmed_At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "datetime",
+      "case": "Delivered_At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "required",
+      "case": "Delivered_By: spaces only refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Delivered_By: longer than 1000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "one_of",
+      "case": "Review_Sent: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "required",
+      "case": "Cancel_Reason: spaces only refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Notes: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "unique_together",
+      "case": "(Channel, Channel_Order_Ref): duplicate refused",
+      "expect": "409",
+      "got": 409,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "transition_illegal",
+      "case": "Status: New -> Ready refused (not in transitions)",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "transition_illegal",
+      "case": "Status: Calling -> New refused (not in transitions)",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "transition_illegal",
+      "case": "Status: Confirmed - Preparing -> New refused (not in transitions)",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "transition_illegal",
+      "case": "Status: Ready -> New refused (not in transitions)",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "transition_legal",
+      "case": "Status: New -> Calling accepted",
+      "expect": "2xx",
+      "got": 200,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "requires_on",
+      "case": "Cancelled - Not Confirmed: insert without `Cancel_Reason` refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "requires_on_patch",
+      "case": "New -> Cancelled - Not Confirmed without `Cancel_Reason` refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "requires_on",
+      "case": "Delivered: insert without `Delivered_By` refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "requires_on_patch",
+      "case": "Ready -> Delivered without `Delivered_By` refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "min",
+      "case": "Duration_Sec: below min 0 refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "integer",
+      "case": "Duration_Sec: non-integer (100.5) refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "datetime",
+      "case": "Requested_At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "max_length",
+      "case": "Order_ID: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "max_length",
+      "case": "Customer_Name: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "phone",
+      "case": "Customer_Phone: bad phone refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "max_length",
+      "case": "Customer_Phone: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "one_of",
+      "case": "Language: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "one_of",
+      "case": "Outcome: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "datetime",
+      "case": "Completed_At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "number",
+      "case": "Duration_Sec: letters in a number refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "calls",
+      "kind": "max_length",
+      "case": "Transcript: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "activity",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "activity",
+      "kind": "datetime",
+      "case": "At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "activity",
+      "kind": "max_length",
+      "case": "Order_ID: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "activity",
+      "kind": "max_length",
+      "case": "Event: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "activity",
+      "kind": "max_length",
+      "case": "Detail: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "activity",
+      "kind": "one_of",
+      "case": "Source: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "activity",
+      "kind": "one_of",
+      "case": "Level: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "datetime",
+      "case": "Created_At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "required",
+      "case": "Title: spaces only refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "max_length",
+      "case": "Title: longer than 1000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "max_length",
+      "case": "Description: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "max_length",
+      "case": "Assignee: longer than 1000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "one_of",
+      "case": "Priority: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "date",
+      "case": "Due_Date: words in a date refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "max_length",
+      "case": "Order_ID: longer than 1000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "tasks",
+      "kind": "one_of",
+      "case": "Status: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "required",
+      "case": "Name: spaces only refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "max_length",
+      "case": "Name: longer than 1000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "one_of",
+      "case": "Role: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "phone",
+      "case": "WhatsApp: bad phone refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "max_length",
+      "case": "WhatsApp: longer than 1000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "one_of",
+      "case": "Order_Alerts: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "team",
+      "kind": "one_of",
+      "case": "Active: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "datetime",
+      "case": "At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "max_length",
+      "case": "Who: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "max_length",
+      "case": "Flow: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "max_length",
+      "case": "Action: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "max_length",
+      "case": "Entity: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "max_length",
+      "case": "Record_ID: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "audit_log",
+      "kind": "max_length",
+      "case": "Summary: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    }
+  ]
+}
