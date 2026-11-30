@@ -4,7 +4,6 @@ pucho-os 5.1.2 · `C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order
 
 - WARN SKILL MODIFIED — 8 file(s) differ from the packed v5.1.2: SKILL.md (edited), project details.zip (added), project details/Real estate sales os/PROJECT_WORKFLOW_GUIDE.md (added), project details/Real estate sales os/real-estate-sales-os-workflow-credits.pdf (added), project details/Realestate lead management os(primely os)/PROJECT_WORKFLOW_GUIDE.md (added), project details/Realestate lead management os(primely os)/Prime-Realty-OS-Workflow-Credits.pdf (added), project details/lead manage os/WORKFLOW_CREDITS.pdf (added), project details/lead manage os/WORKFLOW_DOCUMENTATION.md (added).  The skill is read-only (SKILL.md rule 11); restore the uploaded skill: delete the skill folder and re-install it — do not unzip over an older copy.
 - FAIL H5 drift: 24 generated file(s) edited by hand — app/next.config.js, app/package-lock.json, app/package.json, app/src/components/DataTable.jsx
-- FAIL H13 README.md is older than its inputs — a file it is built from (os.yaml, app/src, app/db, workflows, docs/estimate.md or docs/security.md) or a folder it lists changed since it was written; regenerate it with docs_readme.py (every kit step does)
 - ok H1 stamp: scaffolded by pucho-os 5.1.2, this kit is 5.1.2
 - ok H2 clean tree
 - ok H3 repo root is the scaffold output (no os.yaml / .git in the parent folder)
@@ -42,6 +41,7 @@ pucho-os 5.1.2 · `C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order
 - ok H12 every flow file passed the Pucho Studio format check (registered @puchoaistudio pieces, versions, actions; schemaVersion 7)
 - ok H12 pucho-order-os-schema.sql present and carries no data (a real client loads it)
 - ok H12 the deploy folder is newer than the newest change to os.yaml / app/src / app/db / workflows
+- ok H13 README.md is current (kit 5.1.2, inputs 423c3fc2c4d7)
 - ok H14 user guide: docs/pucho-order-os-user-guide.pdf present and newer than its inputs (same copy in deploy/docs/)
 - ok H14 credit report: docs/pucho-order-os-credit-report.pdf present and newer than its inputs (same copy in deploy/docs/)
 - ok H7 .env.example lists every variable the kernel reads
@@ -52,4 +52,4 @@ pucho-os 5.1.2 · `C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order
 - ok H9 docs/security.md with a Known-broken list
 - ok H10 no retired kernel file in the tree
 
-**REFUSED** — 2 failure(s), 46 check(s) ok · SKILL MODIFIED (warning)
+**REFUSED** — 1 failure(s), 47 check(s) ok · SKILL MODIFIED (warning)
