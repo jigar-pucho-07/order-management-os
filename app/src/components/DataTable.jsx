@@ -1,4 +1,3 @@
-import { selectProps } from '../config/popup';
 import { useNarrow } from '../hooks/useNarrow';
 import { useEffect, useState } from 'react';
 import {
@@ -8,16 +7,14 @@ import {
   getPaginationRowModel,
   flexRender,
 } from '@tanstack/react-table';
-import { Select, Tooltip } from 'antd';
+import Pager from './Pager';
 import { useT } from '../i18n';
-import { humanize, fillT } from '../utils/labels';
+import { humanize } from '../utils/labels';
 import { motion } from 'framer-motion';
 import { D, E, prefersReducedMotion } from '../config/motion';
 import { cn } from '../utils/cn';
-import { ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ChevronUp, ChevronDown, Search } from 'lucide-react';
 import { useRevealStagger } from '../hooks/useGsapMotion';
-
-const PAGE_SIZE_OPTIONS = [10, 50, 100, 200];
 
 export default function DataTable({
   data,
@@ -59,6 +56,7 @@ export default function DataTable({
 
   useEffect(() => { if (!pager) table.setPageSize(Math.max(data.length, 1)); }, [pager, data.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const { pageIndex, pageSize: currentPageSize } = table.getState().pagination;
+  useEffect(() => { if (pager && pageIndex > 0 && pageIndex >= table.getPageCount()) table.setPageIndex(Math.max(0, table.getPageCount() - 1)); }, [pager, pageIndex, data.length, currentPageSize]); // eslint-disable-line react-hooks/exhaustive-deps
   const tbodyRef = useRevealStagger(
     [data, pageIndex, currentPageSize, sorting],
     { y: 10, stagger: 0.03, duration: 0.35, selector: 'tr' }
@@ -75,7 +73,7 @@ export default function DataTable({
               placeholder={searchPlaceholder}
               value={searchValue || ''}
               onChange={(e) => onSearchChange(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-surface-secondary border border-surface-border rounded-full text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary-200 focus:border-primary-300"
+              className="w-full pl-10 pr-4 py-2.5 bg-surface-secondary border border-surface-border rounded-[var(--radius-sm)] text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-0 focus:border-[color:var(--line-strong)]"
             />
           </div>
         </div>
@@ -178,44 +176,7 @@ export default function DataTable({
       </div>
 
       {!loading && pager && data.length > 0 && (
-        <div className="px-4 py-3 border-t border-surface-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <span className="text-xs text-text-tertiary">
-            {fillT(t('Showing {from} to {to} of {total} entries'), { from: table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1, to: Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, data.length), total: data.length })}
-          </span>
-          <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto justify-end">
-            <div className="flex items-center gap-2 text-xs font-medium text-text-secondary shrink-0">
-              <Select
-                {...selectProps}
-                value={table.getState().pagination.pageSize}
-                onChange={(value) => table.setPageSize(Number(value))}
-                options={PAGE_SIZE_OPTIONS.map((size) => ({ value: size, label: String(size) }))}
-                aria-label={t('Rows per page')}
-                className="w-[76px] shrink-0"
-                popupMatchSelectWidth={false}
-              />
-              <span className="text-text-tertiary whitespace-nowrap">{t('per page')}</span>
-            </div>
-            <Tooltip title={t('Previous page')}><span className="inline-flex"><button
-              onClick={() => table.previousPage()}
-              aria-label={t('Previous page')}
-              disabled={!table.getCanPreviousPage()}
-              className="w-11 h-11 shrink-0 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-lg border border-surface-border hover:border-primary-300 hover:bg-primary-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <ChevronLeft className="w-4 h-4 text-text-secondary" />
-            </button></span></Tooltip>
-            <span className="text-xs font-medium text-ink tabular whitespace-nowrap">
-              {table.getState().pagination.pageIndex + 1} / {table.getPageCount()}
-            </span>
-            <Tooltip title={t('Next page')}><span className="inline-flex"><button
-              onClick={() => table.nextPage()}
-              aria-label={t('Next page')}
-              disabled={!table.getCanNextPage()}
-              className="w-11 h-11 shrink-0 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-lg border border-surface-border hover:border-primary-300 hover:bg-primary-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              <ChevronRight className="w-4 h-4 text-text-secondary" />
-            </button></span></Tooltip>
-          </div>
-        </div>
+        <Pager total={data.length} pageIndex={pageIndex} pageSize={currentPageSize} initialSize={pageSize} onPageIndex={(i) => table.setPageIndex(i)} onPageSize={(n) => { table.setPageSize(n); table.setPageIndex(0); }} />
       )}
     </div>
   );

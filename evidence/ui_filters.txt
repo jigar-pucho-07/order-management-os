@@ -1,0 +1,31 @@
+PASS overview renders with no runtime/console error []
+PASS overview welcome has no user name: 'Welcome back. Here is how service is going.'
+PASS overview KPIs sit in ONE container
+PASS desktop KPI bar is a single row [143, 143, 143, 143]
+PASS KPI bar has no icons
+PASS charts sit below the KPIs
+PASS chart cards in a row share one height [[349, 349]]
+PASS KPI click opens its list with the filter chip (where= link)
+PASS All orders = 39 equals the sum of the segment counts (39)
+PASS All chip selected initially
+PASS New -> 9 (= 9)
+PASS New + Calling -> 16 (= 9+7); both pressed
+PASS All not pressed while segments are selected
+PASS Channel=Zomato AND New|Calling -> 4 rows, all Zomato
+PASS adding channel 'Swiggy' widens within the group (4 -> 4)
+PASS clearing Channel -> back to 16
+PASS click New again deselects -> 7 (= Calling 7)
+PASS search narrows (no match -> 0)
+PASS clearing search restores
+PASS All -> back to 39
+PASS period Today applies (6)
+PASS period presets stay single-select
+PASS period All restores
+PASS segment AND period -> 1 (<= 9)
+PASS orders: no page overflow on desktop (0)
+PASS no console/page errors across overview + orders []
+PASS mobile KPI bar wraps into 2 columns (2)
+PASS /: no page overflow at 390px (0)
+PASS /orders: no page overflow at 390px (0)
+
+RESULT: ALL PASSED

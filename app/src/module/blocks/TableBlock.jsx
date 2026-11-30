@@ -29,6 +29,7 @@ import { ENTITIES } from '../../config/os.config';
 import { labelOf } from '../../utils/labels';
 import { Tooltip } from 'antd';
 import { startOfDay, subDays, startOfMonth } from 'date-fns';
+import { useExportTable } from '../export/registry';
 
 const ROW_ICONS = { edit: Pencil, status: ArrowRightLeft, custom: MoreHorizontal, document: FileText };
 
@@ -59,6 +60,7 @@ export default function TableBlock({ block, page, rows, loading, data, openModal
     for (const [k, v] of Object.entries(active)) if (v?.length && !v.includes(r[k])) return false;
     return true;
   }), [segRows, q, searchKeys, active]);
+  useExportTable({ label: block.label ?? page.label, ent, rows: filtered, columns: block.columns, filters: block.filters, search: block.search, group: block.group, q, segments, segCol, active, period, extraWhere }); // Print / Download PDF read what is on screen, all filtered rows
   const toggleSegment = (v) => setSegments((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]));
   const [drawerRow, setDrawerRow] = useState(null);
   const views = block.views ?? [block.view ?? (block.group ? 'grouped' : 'table')];

@@ -25,6 +25,7 @@ import { where, toDate } from './formula';
 import { ListSkeleton } from '../components/Skeleton';
 import { Callout } from '../components/ui/primitives';
 import { CUSTOM } from '../custom';
+import ExportMenu from './export/ExportMenu';
 
 const PERIODS = { '1W': 7, '1M': 30, '3M': 90 };
 
@@ -65,7 +66,7 @@ export default function OverviewPage({ config }) {
     <motion.div variants={pageVariants} initial="initial" animate="animate" className="space-y-5" data-os-overview>
       <motion.div variants={containerVariants} initial="initial" animate="animate" className="flex items-center justify-between flex-wrap gap-3">
         <motion.div variants={itemVariants} className="min-w-0"><p className="text-[14px] text-ink-2" data-os-welcome>Welcome back. {config.greeting ?? ''}</p></motion.div>
-        {charts.some((c) => c.type === 'trend') && <motion.div variants={itemVariants}><Segmented options={Object.keys(PERIODS)} value={period} onChange={setPeriod} aria-label="Trend period" /></motion.div>}
+        <motion.div variants={itemVariants} className="flex items-center gap-3 flex-wrap ml-auto" data-os-page-actions>{charts.some((c) => c.type === 'trend') && <Segmented options={Object.keys(PERIODS)} value={period} onChange={setPeriod} aria-label="Trend period" />}<ExportMenu pageId={config.id ?? 'overview'} label={config.label ?? 'Overview'} disabled={loading} period={charts.some((c) => c.type === 'trend') ? `Trend charts: ${period} (last ${PERIODS[period]} days)` : undefined} overview={config.recent ? { entity: config.recent.entity, spec: config.recent, data, user } : undefined} /></motion.div>
       </motion.div>
       <Kpis kpis={config.kpis} data={data} loading={loading} user={user} layout={config.kpi_layout ?? 'strip'} />
       <Charts charts={charts} data={data} loading={loading} user={user} />
