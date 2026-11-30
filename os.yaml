@@ -172,10 +172,16 @@ entities:
 
 header:
   covers: [R12, R17]
-  search_placeholder: "Search orders, customers, phone…"
-  search:
-    - { label: Orders, entity: orders, columns: [Order_ID, Customer_Name, Customer_Phone, Channel_Order_Ref], title: Customer_Name, subtitle: [Order_ID, Status], link: /orders, page: orders }
-    - { label: Calls,  entity: calls,  columns: [Call_ID, Order_ID, Customer_Name], title: Customer_Name, subtitle: [Order_ID, Outcome], link: /calls, page: calls }
+  search_placeholder: "Search orders, customers, tasks, team, calls…"
+  search:   # every module the role may open; all matches (no cap), ranked; a result opens that record's drawer (?open=<id>)
+    - { label: Orders,    entity: orders,   columns: [Order_ID, Customer_Name, Customer_Phone, Channel_Order_Ref, Items_Summary, Delivery_Address, Channel, Status], title: Customer_Name, subtitle: [Order_ID, Status], date: Placed_At, link: "/orders?open={{Order_ID}}", page: orders }
+    - { label: Customers, entity: orders,   columns: [Customer_Name, Customer_Phone, Delivery_Address], distinct: Customer_Phone, title: Customer_Name, subtitle: [Customer_Phone], date: Placed_At, link: "/customers?q={{Customer_Phone}}", page: customers }
+    - { label: Kitchen,   entity: orders,   where: "Status=Confirmed - Preparing", columns: [Order_ID, Items_Summary, Channel, Channel_Order_Ref], title: Order_ID, subtitle: [Items_Summary], date: Placed_At, link: "/kitchen?open={{Order_ID}}", page: kitchen }
+    - { label: Delivery,  entity: orders,   where: "Status=Ready", columns: [Order_ID, Customer_Name, Customer_Phone, Delivery_Address], title: Customer_Name, subtitle: [Order_ID, Delivery_Address], date: Placed_At, link: "/delivery?open={{Order_ID}}", page: delivery }
+    - { label: Calls,     entity: calls,    columns: [Call_ID, Order_ID, Customer_Name, Customer_Phone, Outcome, Transcript], title: Customer_Name, subtitle: [Order_ID, Outcome], date: Requested_At, link: "/calls?open={{Call_ID}}", page: calls }
+    - { label: Tasks,     entity: tasks,    columns: [Task_ID, Title, Description, Assignee, Order_ID, Priority, Status], title: Title, subtitle: [Assignee, Status], date: Created_At, link: "/tasks?open={{Task_ID}}", page: tasks }
+    - { label: Team,      entity: team,     columns: [Member_ID, Name, Role, WhatsApp], title: Name, subtitle: [Role, WhatsApp], link: "/team?open={{Member_ID}}", page: team }
+    - { label: Activity,  entity: activity, columns: [Activity_ID, Event, Detail, Order_ID, Source, Level], title: Event, subtitle: [Order_ID, Level], date: At, link: "/activity?open={{Activity_ID}}", page: activity }
   notifications:
     - { metric: awaiting, title: Customer_Name, subtitle: [Order_ID, Status], date: Placed_At, link: /orders, page: orders }
     - { metric: errors_open, title: Event, subtitle: [Order_ID], date: At, link: /activity, page: activity }

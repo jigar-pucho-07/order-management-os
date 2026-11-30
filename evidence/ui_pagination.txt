@@ -1,82 +1,82 @@
 PASS seed: >12 Ready orders so Delivery cards span two pages
-PASS desktop Orders: 'of N entries' = 59 == DB 59
+PASS desktop Orders: 'of N entries' = 50 == DB 50
 PASS desktop Orders: size options [10, 50, 100, 200]
-PASS desktop Orders: size 10 -> 10 rows (want 10), 1 / 6
+PASS desktop Orders: size 10 -> 10 rows (want 10), 1 / 5
 PASS desktop Orders: size 10 prev disabled on p1, next disabled only when one page
-PASS desktop Orders: size 50 -> 50 rows (want 50), 1 / 2
+PASS desktop Orders: size 50 -> 50 rows (want 50), 1 / 1
 PASS desktop Orders: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Orders: size 100 -> 59 rows (want 59), 1 / 1
+PASS desktop Orders: size 100 -> 50 rows (want 50), 1 / 1
 PASS desktop Orders: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Orders: size 200 -> 59 rows (want 59), 1 / 1
+PASS desktop Orders: size 200 -> 50 rows (want 50), 1 / 1
 PASS desktop Orders: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Orders: next walk (size 10, 6 pages) visited 59 rows == 59
-PASS desktop Orders: no row appears on two pages (59 distinct)
-PASS desktop Orders: previous walk returns to page 1 in 5 steps
-PASS desktop Calls: 'of N entries' = 32 == DB 32
+PASS desktop Orders: next walk (size 10, 5 pages) visited 50 rows == 50
+PASS desktop Orders: no row appears on two pages (50 distinct)
+PASS desktop Orders: previous walk returns to page 1 in 4 steps
+PASS desktop Calls: 'of N entries' = 31 == DB 31
 PASS desktop Calls: size options [10, 50, 100, 200]
 PASS desktop Calls: size 10 -> 10 rows (want 10), 1 / 4
 PASS desktop Calls: size 10 prev disabled on p1, next disabled only when one page
-PASS desktop Calls: size 50 -> 32 rows (want 32), 1 / 1
+PASS desktop Calls: size 50 -> 31 rows (want 31), 1 / 1
 PASS desktop Calls: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Calls: size 100 -> 32 rows (want 32), 1 / 1
+PASS desktop Calls: size 100 -> 31 rows (want 31), 1 / 1
 PASS desktop Calls: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Calls: size 200 -> 32 rows (want 32), 1 / 1
+PASS desktop Calls: size 200 -> 31 rows (want 31), 1 / 1
 PASS desktop Calls: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Calls: next walk (size 10, 4 pages) visited 32 rows == 32
-PASS desktop Calls: no row appears on two pages (32 distinct)
+PASS desktop Calls: next walk (size 10, 4 pages) visited 31 rows == 31
+PASS desktop Calls: no row appears on two pages (31 distinct)
 PASS desktop Calls: previous walk returns to page 1 in 3 steps
-PASS desktop Activity: 'of N entries' = 44 == DB 44
+PASS desktop Activity: 'of N entries' = 43 == DB 43
 PASS desktop Activity: size options [10, 50, 100, 200]
 PASS desktop Activity: size 10 -> 10 rows (want 10), 1 / 5
 PASS desktop Activity: size 10 prev disabled on p1, next disabled only when one page
-PASS desktop Activity: size 50 -> 44 rows (want 44), 1 / 1
+PASS desktop Activity: size 50 -> 43 rows (want 43), 1 / 1
 PASS desktop Activity: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Activity: size 100 -> 44 rows (want 44), 1 / 1
+PASS desktop Activity: size 100 -> 43 rows (want 43), 1 / 1
 PASS desktop Activity: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Activity: size 200 -> 44 rows (want 44), 1 / 1
+PASS desktop Activity: size 200 -> 43 rows (want 43), 1 / 1
 PASS desktop Activity: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Activity: next walk (size 10, 5 pages) visited 44 rows == 44
-PASS desktop Activity: no row appears on two pages (44 distinct)
+PASS desktop Activity: next walk (size 10, 5 pages) visited 43 rows == 43
+PASS desktop Activity: no row appears on two pages (43 distinct)
 PASS desktop Activity: previous walk returns to page 1 in 4 steps
-PASS desktop Team: 'of N entries' = 5 == DB 5
+PASS desktop Team: 'of N entries' = 4 == DB 4
 PASS desktop Team: size options [10, 50, 100, 200]
-PASS desktop Team: size 10 -> 5 rows (want 5), 1 / 1
+PASS desktop Team: size 10 -> 4 rows (want 4), 1 / 1
 PASS desktop Team: size 10 prev disabled on p1, next disabled only when one page
-PASS desktop Team: size 50 -> 5 rows (want 5), 1 / 1
+PASS desktop Team: size 50 -> 4 rows (want 4), 1 / 1
 PASS desktop Team: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Team: size 100 -> 5 rows (want 5), 1 / 1
+PASS desktop Team: size 100 -> 4 rows (want 4), 1 / 1
 PASS desktop Team: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Team: size 200 -> 5 rows (want 5), 1 / 1
+PASS desktop Team: size 200 -> 4 rows (want 4), 1 / 1
 PASS desktop Team: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Team: next walk (size 10, 1 pages) visited 5 rows == 5
-PASS desktop Team: no row appears on two pages (5 distinct)
+PASS desktop Team: next walk (size 10, 1 pages) visited 4 rows == 4
+PASS desktop Team: no row appears on two pages (4 distinct)
 PASS desktop Team: previous walk returns to page 1 in 0 steps
 PASS desktop filter resets to page 1 (rows 5; 'Showing 1 to 5 of 5 entries')
-PASS desktop Customers: 'of N entries' = 59
+PASS desktop Customers: 'of N entries' = 50
 PASS desktop Customers: size options [10, 50, 100, 200]
-PASS desktop Customers: size 10 -> 10 rows (want 10), 1 / 6
+PASS desktop Customers: size 10 -> 10 rows (want 10), 1 / 5
 PASS desktop Customers: size 10 prev disabled on p1, next disabled only when one page
-PASS desktop Customers: size 50 -> 50 rows (want 50), 1 / 2
+PASS desktop Customers: size 50 -> 50 rows (want 50), 1 / 1
 PASS desktop Customers: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Customers: size 100 -> 59 rows (want 59), 1 / 1
+PASS desktop Customers: size 100 -> 50 rows (want 50), 1 / 1
 PASS desktop Customers: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Customers: size 200 -> 59 rows (want 59), 1 / 1
+PASS desktop Customers: size 200 -> 50 rows (want 50), 1 / 1
 PASS desktop Customers: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Customers: next walk (size 10, 6 pages) visited 59 rows == 59
-PASS desktop Customers: no row appears on two pages (59 distinct)
-PASS desktop Customers: previous walk returns to page 1 in 5 steps
-PASS desktop Tasks: 'of N entries' = 14 == DB 14
+PASS desktop Customers: next walk (size 10, 5 pages) visited 50 rows == 50
+PASS desktop Customers: no row appears on two pages (50 distinct)
+PASS desktop Customers: previous walk returns to page 1 in 4 steps
+PASS desktop Tasks: 'of N entries' = 13 == DB 13
 PASS desktop Tasks: size options [10, 50, 100, 200]
 PASS desktop Tasks: size 10 -> 10 rows (want 10), 1 / 2
 PASS desktop Tasks: size 10 prev disabled on p1, next disabled only when one page
-PASS desktop Tasks: size 50 -> 14 rows (want 14), 1 / 1
+PASS desktop Tasks: size 50 -> 13 rows (want 13), 1 / 1
 PASS desktop Tasks: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Tasks: size 100 -> 14 rows (want 14), 1 / 1
+PASS desktop Tasks: size 100 -> 13 rows (want 13), 1 / 1
 PASS desktop Tasks: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Tasks: size 200 -> 14 rows (want 14), 1 / 1
+PASS desktop Tasks: size 200 -> 13 rows (want 13), 1 / 1
 PASS desktop Tasks: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Tasks: next walk (size 10, 2 pages) visited 14 rows == 14
-PASS desktop Tasks: no row appears on two pages (14 distinct)
+PASS desktop Tasks: next walk (size 10, 2 pages) visited 13 rows == 13
+PASS desktop Tasks: no row appears on two pages (13 distinct)
 PASS desktop Tasks: previous walk returns to page 1 in 1 steps
 PASS desktop Kitchen cards: 'of N entries' = 5 == DB 5
 PASS desktop Kitchen cards: size options [10, 12, 50, 100, 200]
@@ -106,33 +106,33 @@ PASS desktop Kitchen table: size 200 prev disabled on p1, next disabled only whe
 PASS desktop Kitchen table: next walk (size 10, 1 pages) visited 5 rows == 5
 PASS desktop Kitchen table: no row appears on two pages (5 distinct)
 PASS desktop Kitchen table: previous walk returns to page 1 in 0 steps
-PASS desktop Delivery cards: 'of N entries' = 27 == DB 27
+PASS desktop Delivery cards: 'of N entries' = 25 == DB 25
 PASS desktop Delivery cards: size options [10, 12, 50, 100, 200]
 PASS desktop Delivery cards: size 10 -> 10 rows (want 10), 1 / 3
 PASS desktop Delivery cards: size 10 prev disabled on p1, next disabled only when one page
 PASS desktop Delivery cards: size 12 -> 12 rows (want 12), 1 / 3
 PASS desktop Delivery cards: size 12 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery cards: size 50 -> 27 rows (want 27), 1 / 1
+PASS desktop Delivery cards: size 50 -> 25 rows (want 25), 1 / 1
 PASS desktop Delivery cards: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery cards: size 100 -> 27 rows (want 27), 1 / 1
+PASS desktop Delivery cards: size 100 -> 25 rows (want 25), 1 / 1
 PASS desktop Delivery cards: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery cards: size 200 -> 27 rows (want 27), 1 / 1
+PASS desktop Delivery cards: size 200 -> 25 rows (want 25), 1 / 1
 PASS desktop Delivery cards: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery cards: next walk (size 10, 3 pages) visited 27 rows == 27
-PASS desktop Delivery cards: no row appears on two pages (27 distinct)
+PASS desktop Delivery cards: next walk (size 10, 3 pages) visited 25 rows == 25
+PASS desktop Delivery cards: no row appears on two pages (25 distinct)
 PASS desktop Delivery cards: previous walk returns to page 1 in 2 steps
-PASS desktop Delivery table: 'of N entries' = 27 == DB 27
+PASS desktop Delivery table: 'of N entries' = 25 == DB 25
 PASS desktop Delivery table: size options [10, 50, 100, 200]
 PASS desktop Delivery table: size 10 -> 10 rows (want 10), 1 / 3
 PASS desktop Delivery table: size 10 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery table: size 50 -> 27 rows (want 27), 1 / 1
+PASS desktop Delivery table: size 50 -> 25 rows (want 25), 1 / 1
 PASS desktop Delivery table: size 50 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery table: size 100 -> 27 rows (want 27), 1 / 1
+PASS desktop Delivery table: size 100 -> 25 rows (want 25), 1 / 1
 PASS desktop Delivery table: size 100 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery table: size 200 -> 27 rows (want 27), 1 / 1
+PASS desktop Delivery table: size 200 -> 25 rows (want 25), 1 / 1
 PASS desktop Delivery table: size 200 prev disabled on p1, next disabled only when one page
-PASS desktop Delivery table: next walk (size 10, 3 pages) visited 27 rows == 27
-PASS desktop Delivery table: no row appears on two pages (27 distinct)
+PASS desktop Delivery table: next walk (size 10, 3 pages) visited 25 rows == 25
+PASS desktop Delivery table: no row appears on two pages (25 distinct)
 PASS desktop Delivery table: previous walk returns to page 1 in 2 steps
 PASS desktop drawer Calls: 'of N entries' = 20 == DB 20
 PASS desktop drawer Calls: size options [5, 10, 50, 100, 200]
@@ -164,87 +164,87 @@ PASS desktop drawer Activity: size 200 prev disabled on p1, next disabled only w
 PASS desktop drawer Activity: next walk (size 5, 6 pages) visited 28 rows == 28
 PASS desktop drawer Activity: no row appears on two pages (28 distinct)
 PASS desktop drawer Activity: previous walk returns to page 1 in 5 steps
-PASS desktop queue 'awaiting': 3 -> 16 rows after Show all (count 16)
+PASS desktop queue 'awaiting': 3 -> 10 rows after Show all (count 10)
 PASS desktop queue 'errors_open': 1 -> 1 rows after Show all (count 1)
 PASS desktop: no runtime error []
-PASS 390px Orders: 'of N entries' = 59 == DB 59
+PASS 390px Orders: 'of N entries' = 50 == DB 50
 PASS 390px Orders: size options [10, 50, 100, 200]
-PASS 390px Orders: size 10 -> 10 rows (want 10), 1 / 6
+PASS 390px Orders: size 10 -> 10 rows (want 10), 1 / 5
 PASS 390px Orders: size 10 prev disabled on p1, next disabled only when one page
-PASS 390px Orders: size 50 -> 50 rows (want 50), 1 / 2
+PASS 390px Orders: size 50 -> 50 rows (want 50), 1 / 1
 PASS 390px Orders: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Orders: size 100 -> 59 rows (want 59), 1 / 1
+PASS 390px Orders: size 100 -> 50 rows (want 50), 1 / 1
 PASS 390px Orders: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Orders: size 200 -> 59 rows (want 59), 1 / 1
+PASS 390px Orders: size 200 -> 50 rows (want 50), 1 / 1
 PASS 390px Orders: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Orders: next walk (size 10, 6 pages) visited 59 rows == 59
-PASS 390px Orders: no row appears on two pages (59 distinct)
-PASS 390px Orders: previous walk returns to page 1 in 5 steps
-PASS 390px Calls: 'of N entries' = 32 == DB 32
+PASS 390px Orders: next walk (size 10, 5 pages) visited 50 rows == 50
+PASS 390px Orders: no row appears on two pages (50 distinct)
+PASS 390px Orders: previous walk returns to page 1 in 4 steps
+PASS 390px Calls: 'of N entries' = 31 == DB 31
 PASS 390px Calls: size options [10, 50, 100, 200]
 PASS 390px Calls: size 10 -> 10 rows (want 10), 1 / 4
 PASS 390px Calls: size 10 prev disabled on p1, next disabled only when one page
-PASS 390px Calls: size 50 -> 32 rows (want 32), 1 / 1
+PASS 390px Calls: size 50 -> 31 rows (want 31), 1 / 1
 PASS 390px Calls: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Calls: size 100 -> 32 rows (want 32), 1 / 1
+PASS 390px Calls: size 100 -> 31 rows (want 31), 1 / 1
 PASS 390px Calls: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Calls: size 200 -> 32 rows (want 32), 1 / 1
+PASS 390px Calls: size 200 -> 31 rows (want 31), 1 / 1
 PASS 390px Calls: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Calls: next walk (size 10, 4 pages) visited 32 rows == 32
-PASS 390px Calls: no row appears on two pages (32 distinct)
+PASS 390px Calls: next walk (size 10, 4 pages) visited 31 rows == 31
+PASS 390px Calls: no row appears on two pages (31 distinct)
 PASS 390px Calls: previous walk returns to page 1 in 3 steps
-PASS 390px Activity: 'of N entries' = 44 == DB 44
+PASS 390px Activity: 'of N entries' = 43 == DB 43
 PASS 390px Activity: size options [10, 50, 100, 200]
 PASS 390px Activity: size 10 -> 10 rows (want 10), 1 / 5
 PASS 390px Activity: size 10 prev disabled on p1, next disabled only when one page
-PASS 390px Activity: size 50 -> 44 rows (want 44), 1 / 1
+PASS 390px Activity: size 50 -> 43 rows (want 43), 1 / 1
 PASS 390px Activity: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Activity: size 100 -> 44 rows (want 44), 1 / 1
+PASS 390px Activity: size 100 -> 43 rows (want 43), 1 / 1
 PASS 390px Activity: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Activity: size 200 -> 44 rows (want 44), 1 / 1
+PASS 390px Activity: size 200 -> 43 rows (want 43), 1 / 1
 PASS 390px Activity: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Activity: next walk (size 10, 5 pages) visited 44 rows == 44
-PASS 390px Activity: no row appears on two pages (44 distinct)
+PASS 390px Activity: next walk (size 10, 5 pages) visited 43 rows == 43
+PASS 390px Activity: no row appears on two pages (43 distinct)
 PASS 390px Activity: previous walk returns to page 1 in 4 steps
-PASS 390px Team: 'of N entries' = 5 == DB 5
+PASS 390px Team: 'of N entries' = 4 == DB 4
 PASS 390px Team: size options [10, 50, 100, 200]
-PASS 390px Team: size 10 -> 5 rows (want 5), 1 / 1
+PASS 390px Team: size 10 -> 4 rows (want 4), 1 / 1
 PASS 390px Team: size 10 prev disabled on p1, next disabled only when one page
-PASS 390px Team: size 50 -> 5 rows (want 5), 1 / 1
+PASS 390px Team: size 50 -> 4 rows (want 4), 1 / 1
 PASS 390px Team: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Team: size 100 -> 5 rows (want 5), 1 / 1
+PASS 390px Team: size 100 -> 4 rows (want 4), 1 / 1
 PASS 390px Team: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Team: size 200 -> 5 rows (want 5), 1 / 1
+PASS 390px Team: size 200 -> 4 rows (want 4), 1 / 1
 PASS 390px Team: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Team: next walk (size 10, 1 pages) visited 5 rows == 5
-PASS 390px Team: no row appears on two pages (5 distinct)
+PASS 390px Team: next walk (size 10, 1 pages) visited 4 rows == 4
+PASS 390px Team: no row appears on two pages (4 distinct)
 PASS 390px Team: previous walk returns to page 1 in 0 steps
 PASS 390px filter resets to page 1 (rows 5; 'Showing 1 to 5 of 5 entries')
-PASS 390px Customers: 'of N entries' = 59
+PASS 390px Customers: 'of N entries' = 50
 PASS 390px Customers: size options [10, 50, 100, 200]
-PASS 390px Customers: size 10 -> 10 rows (want 10), 1 / 6
+PASS 390px Customers: size 10 -> 10 rows (want 10), 1 / 5
 PASS 390px Customers: size 10 prev disabled on p1, next disabled only when one page
-PASS 390px Customers: size 50 -> 50 rows (want 50), 1 / 2
+PASS 390px Customers: size 50 -> 50 rows (want 50), 1 / 1
 PASS 390px Customers: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Customers: size 100 -> 59 rows (want 59), 1 / 1
+PASS 390px Customers: size 100 -> 50 rows (want 50), 1 / 1
 PASS 390px Customers: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Customers: size 200 -> 59 rows (want 59), 1 / 1
+PASS 390px Customers: size 200 -> 50 rows (want 50), 1 / 1
 PASS 390px Customers: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Customers: next walk (size 10, 6 pages) visited 59 rows == 59
-PASS 390px Customers: no row appears on two pages (59 distinct)
-PASS 390px Customers: previous walk returns to page 1 in 5 steps
-PASS 390px Tasks: 'of N entries' = 14 == DB 14
+PASS 390px Customers: next walk (size 10, 5 pages) visited 50 rows == 50
+PASS 390px Customers: no row appears on two pages (50 distinct)
+PASS 390px Customers: previous walk returns to page 1 in 4 steps
+PASS 390px Tasks: 'of N entries' = 13 == DB 13
 PASS 390px Tasks: size options [10, 50, 100, 200]
 PASS 390px Tasks: size 10 -> 10 rows (want 10), 1 / 2
 PASS 390px Tasks: size 10 prev disabled on p1, next disabled only when one page
-PASS 390px Tasks: size 50 -> 14 rows (want 14), 1 / 1
+PASS 390px Tasks: size 50 -> 13 rows (want 13), 1 / 1
 PASS 390px Tasks: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Tasks: size 100 -> 14 rows (want 14), 1 / 1
+PASS 390px Tasks: size 100 -> 13 rows (want 13), 1 / 1
 PASS 390px Tasks: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Tasks: size 200 -> 14 rows (want 14), 1 / 1
+PASS 390px Tasks: size 200 -> 13 rows (want 13), 1 / 1
 PASS 390px Tasks: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Tasks: next walk (size 10, 2 pages) visited 14 rows == 14
-PASS 390px Tasks: no row appears on two pages (14 distinct)
+PASS 390px Tasks: next walk (size 10, 2 pages) visited 13 rows == 13
+PASS 390px Tasks: no row appears on two pages (13 distinct)
 PASS 390px Tasks: previous walk returns to page 1 in 1 steps
 PASS 390px Kitchen cards: 'of N entries' = 5 == DB 5
 PASS 390px Kitchen cards: size options [10, 12, 50, 100, 200]
@@ -274,33 +274,33 @@ PASS 390px Kitchen table: size 200 prev disabled on p1, next disabled only when 
 PASS 390px Kitchen table: next walk (size 10, 1 pages) visited 5 rows == 5
 PASS 390px Kitchen table: no row appears on two pages (5 distinct)
 PASS 390px Kitchen table: previous walk returns to page 1 in 0 steps
-PASS 390px Delivery cards: 'of N entries' = 27 == DB 27
+PASS 390px Delivery cards: 'of N entries' = 25 == DB 25
 PASS 390px Delivery cards: size options [10, 12, 50, 100, 200]
 PASS 390px Delivery cards: size 10 -> 10 rows (want 10), 1 / 3
 PASS 390px Delivery cards: size 10 prev disabled on p1, next disabled only when one page
 PASS 390px Delivery cards: size 12 -> 12 rows (want 12), 1 / 3
 PASS 390px Delivery cards: size 12 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery cards: size 50 -> 27 rows (want 27), 1 / 1
+PASS 390px Delivery cards: size 50 -> 25 rows (want 25), 1 / 1
 PASS 390px Delivery cards: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery cards: size 100 -> 27 rows (want 27), 1 / 1
+PASS 390px Delivery cards: size 100 -> 25 rows (want 25), 1 / 1
 PASS 390px Delivery cards: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery cards: size 200 -> 27 rows (want 27), 1 / 1
+PASS 390px Delivery cards: size 200 -> 25 rows (want 25), 1 / 1
 PASS 390px Delivery cards: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery cards: next walk (size 10, 3 pages) visited 27 rows == 27
-PASS 390px Delivery cards: no row appears on two pages (27 distinct)
+PASS 390px Delivery cards: next walk (size 10, 3 pages) visited 25 rows == 25
+PASS 390px Delivery cards: no row appears on two pages (25 distinct)
 PASS 390px Delivery cards: previous walk returns to page 1 in 2 steps
-PASS 390px Delivery table: 'of N entries' = 27 == DB 27
+PASS 390px Delivery table: 'of N entries' = 25 == DB 25
 PASS 390px Delivery table: size options [10, 50, 100, 200]
 PASS 390px Delivery table: size 10 -> 10 rows (want 10), 1 / 3
 PASS 390px Delivery table: size 10 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery table: size 50 -> 27 rows (want 27), 1 / 1
+PASS 390px Delivery table: size 50 -> 25 rows (want 25), 1 / 1
 PASS 390px Delivery table: size 50 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery table: size 100 -> 27 rows (want 27), 1 / 1
+PASS 390px Delivery table: size 100 -> 25 rows (want 25), 1 / 1
 PASS 390px Delivery table: size 100 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery table: size 200 -> 27 rows (want 27), 1 / 1
+PASS 390px Delivery table: size 200 -> 25 rows (want 25), 1 / 1
 PASS 390px Delivery table: size 200 prev disabled on p1, next disabled only when one page
-PASS 390px Delivery table: next walk (size 10, 3 pages) visited 27 rows == 27
-PASS 390px Delivery table: no row appears on two pages (27 distinct)
+PASS 390px Delivery table: next walk (size 10, 3 pages) visited 25 rows == 25
+PASS 390px Delivery table: no row appears on two pages (25 distinct)
 PASS 390px Delivery table: previous walk returns to page 1 in 2 steps
 PASS 390px drawer Calls: 'of N entries' = 20 == DB 20
 PASS 390px drawer Calls: size options [5, 10, 50, 100, 200]
@@ -332,7 +332,7 @@ PASS 390px drawer Activity: size 200 prev disabled on p1, next disabled only whe
 PASS 390px drawer Activity: next walk (size 5, 6 pages) visited 28 rows == 28
 PASS 390px drawer Activity: no row appears on two pages (28 distinct)
 PASS 390px drawer Activity: previous walk returns to page 1 in 5 steps
-PASS 390px queue 'awaiting': 3 -> 16 rows after Show all (count 16)
+PASS 390px queue 'awaiting': 3 -> 10 rows after Show all (count 10)
 PASS 390px queue 'errors_open': 1 -> 1 rows after Show all (count 1)
 PASS 390px: no runtime error []
 

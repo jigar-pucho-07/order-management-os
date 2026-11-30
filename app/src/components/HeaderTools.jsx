@@ -56,11 +56,34 @@ export default function HeaderTools({ slot = 'all' }) {   // slot: 'search' (the
   const [recent, setRecent] = useState(() => loadRecent(user));   // SA-26: per signed-in user id; cleared on sign-out
   useEffect(() => { setRecent(loadRecent(user)); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [read, setRead] = useState(() => new Set(load('read', [])));
+  // Global search (owner, 30 Nov 2026): every module the person may open (HEADER.search, filtered by page above), the real rows the
+  // server loaded for this role, every match (no cap), ranked. A query is words; EVERY word must match some searchable column
+  // (case- and accent-insensitive). A word with 3+ digits also matches phone / id digits however they were typed ("98220 11245"
+  // finds 919822011245). Rank: exact id / phone / title → title starts with the query → anywhere; then newest first.
   const groups = useMemo(() => {
-    if (q.trim().length < 2) return [];
-    const t = q.toLowerCase();
-    return search.map((s) => ({ s, rows: (data[s.entity] ?? []).filter((r) => (s.columns ?? []).some((c) => String(r[c] ?? '').toLowerCase().includes(t))).slice(0, 5) })).filter((g) => g.rows.length);
-  }, [q, data, search]);
+    const raw = q.trim(); if (raw.length < 2) return [];
+    const fold = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const words = fold(raw).split(/\s+/).filter(Boolean);
+    const qDigits = raw.replace(/\D/g, ''); const digitQuery = qDigits.length >= 3 && /^[\d\s+().-]+$/.test(raw);
+    return search.map((s) => {
+      const ent = ENTITIES[s.entity]; const idc = ent?.id?.column; const cols = s.columns ?? [];
+      const base = s.where ? where(data[s.entity] ?? [], s.where, user) : (data[s.entity] ?? []);
+      const seen = new Set(); const hits = [];
+      for (const r of base) {
+        const vals = cols.map((c) => fold(r[c]));
+        const ok = digitQuery ? cols.some((c) => String(r[c] ?? '').replace(/\D/g, '').includes(qDigits)) || words.every((w) => vals.some((v) => v.includes(w)))
+                              : words.every((w) => vals.some((v) => v.includes(w)));
+        if (!ok) continue;
+        if (s.distinct) { const k = fold(r[s.distinct]) || fold(r[s.title]); if (seen.has(k)) continue; seen.add(k); }
+        const title = fold(r[s.title ?? idc]); const all = fold(raw);
+        const exact = (idc && fold(r[idc]) === all) || title === all || (digitQuery && cols.some((c) => String(r[c] ?? '').replace(/\D/g, '').endsWith(qDigits) && qDigits.length >= 10));
+        const rank = exact ? 0 : title.startsWith(all) || (idc && fold(r[idc]).startsWith(all)) ? 1 : 2;
+        hits.push({ r, rank, at: s.date ? (toDate(r[s.date])?.getTime() ?? 0) : 0 });
+      }
+      hits.sort((a, b) => a.rank - b.rank || b.at - a.at);
+      return { s, rows: hits.map((h) => h.r) };
+    }).filter((g) => g.rows.length);
+  }, [q, data, search, user]);
   const items = useMemo(() => notes.flatMap((s) => where(data[s.entity] ?? [], s.where, user).map((r) => ({ s, r, key: `${s.metric ?? s.label}:${r[ENTITIES[s.entity]?.id?.column]}` }))).sort((a, b) => (toDate(a.r[a.s.date])?.getTime() ?? 0) - (toDate(b.r[b.s.date])?.getTime() ?? 0)), [data, notes, user]);
   const unread = items.filter((it) => !read.has(it.key));
   const byLabel = useMemo(() => { const m = new Map(); for (const it of items) m.set(it.s.label, (m.get(it.s.label) ?? 0) + 1); return [...m.entries()]; }, [items]);
@@ -126,7 +149,7 @@ export default function HeaderTools({ slot = 'all' }) {   // slot: 'search' (the
                     {g.rows.map((r, k) => <Row key={k} s={g.s} r={r} i={++i} />)}
                   </div>
                 )); })()}
-                {q.trim().length >= 2 && !groups.length && <p className="px-4 py-6 text-[13px] text-ink-3">No matches for "{q}". Try a name, company, phone, city or machine.</p>}
+                {q.trim().length >= 2 && !groups.length && <p className="px-4 py-6 text-[13px] text-ink-3" data-os-search-empty>No matches for "{q}". Try an order id, customer name, phone, item, task or team member.</p>}
                 {q.trim().length < 2 && recent.length > 0 && (
                   <div data-os-search-recent>
                     <p className="px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3 flex items-center gap-1"><Clock className="w-3 h-3" /> Recent</p>

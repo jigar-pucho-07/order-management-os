@@ -1,0 +1,33 @@
+Traceback (most recent call last):
+  File "C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order Management OS\pucho-order-os\tests\ui_dropdown_overlay.spec.py", line 57, in <module>
+    first = ctx.new_page(); sign_in(first); first.close()        # one session; each size reuses its cookie
+                            ^^^^^^^^^^^^^^
+  File "C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order Management OS\pucho-order-os\tests\ui_dropdown_overlay.spec.py", line 23, in sign_in
+    if "/login" in pg.url: pg.get_by_role("button", name="Sign in").click()
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ehsuser\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\sync_api\_generated.py", line 11021, in click
+    self._sync(
+  File "C:\Users\ehsuser\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\_sync_base.py", line 111, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\Users\ehsuser\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\_locator.py", line 174, in click
+    return await self._frame._click(self._selector, strict=True, **params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ehsuser\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\_frame.py", line 598, in _click
+    await self._channel.send("click", self._timeout, locals_to_params(locals()))
+  File "C:\Users\ehsuser\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\_connection.py", line 78, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\ehsuser\AppData\Local\Programs\Python\Python312\Lib\site-packages\playwright\_impl\_connection.py", line 636, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for get_by_role("button", name="Sign in")
+    - locator resolved to <button type="submit" class="relative w-full h-[52px] flex items-center justify-center gap-3 rounded-full bg-brand-500 hover:bg-brand-600 transition-colors duration-200 font-semibold text-[17px] text-white disabled:bg-brand-300 disabled:cursor-not-allowed">…</button>
+  - attempting click action
+    - waiting for element to be visible, enabled and stable
+    - element is visible, enabled and stable
+    - scrolling into view if needed
+    - done scrolling
+  - element was detached from the DOM, retrying
+

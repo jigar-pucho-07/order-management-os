@@ -30,6 +30,7 @@ import { labelOf } from '../../utils/labels';
 import { Tooltip } from 'antd';
 import { startOfDay, subDays, startOfMonth } from 'date-fns';
 import { useExportTable } from '../export/registry';
+import { useSearchParams } from '../../lib/router';
 import { tableCsv, saveCsv } from '../export/csv';
 
 const ROW_ICONS = { edit: Pencil, status: ArrowRightLeft, custom: MoreHorizontal, document: FileText };
@@ -65,6 +66,20 @@ export default function TableBlock({ block, page, rows, loading, data, openModal
   useExportTable(exportSnap); // Print / Download PDF read what is on screen, all filtered rows
   const toggleSegment = (v) => setSegments((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]));
   const [drawerRow, setDrawerRow] = useState(null);
+  // Global search lands here (owner, 30 Nov 2026): `?open=<id>` opens that record's drawer (filters cleared so it is in view),
+  // `?q=<text>` fills this table's search. Both are read once and removed from the address bar.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const openId = params.get('open'); const qp = params.get('q');
+    if (!openId && qp == null) return;
+    if (qp != null) setQ(qp);
+    if (openId) {
+      const idc = ent?.id?.column; const row = idc ? (src ?? []).find((r) => String(r[idc] ?? '') === openId) : null;
+      if (!row && loading) return;                       // rows not here yet — try again when they arrive
+      if (row) { setSegments([]); setPeriod('all'); setActive({}); setDrawerRow(row); }
+    }
+    const next = new URLSearchParams(params.toString()); next.delete('open'); next.delete('q'); setParams(next, { replace: true });
+  }, [params, src, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const views = block.views ?? [block.view ?? (block.group ? 'grouped' : 'table')];
   const [view, setView] = useState(block.view ?? views[0]);
   // Every row opens: the drawer is the kernel default, not an opt-in.

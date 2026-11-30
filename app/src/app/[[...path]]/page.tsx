@@ -44,7 +44,10 @@ export default async function OsPage({ params }: { params: Promise<{ path?: stri
   const actor: Actor = { kind: 'user', user };
   // the page's own entities, plus what the shell shows on every page: nav badges, header search and notifications
   const wanted = [...entitiesOf(hit.page), ...PAGES.filter((p: any) => p.badge && typeof p.badge === 'object').map((p: any) => p.badge.entity),
-                  ...((HEADER as any).search ?? []).map((h: any) => h.entity), ...((HEADER as any).notifications ?? []).map((h: any) => h.entity)];
+                  // header search / notifications: only the sources whose page this person may open (global search, 30 Nov 2026 —
+                  // more modules are searchable, never more data than the person's own pages already show)
+                  ...((HEADER as any).search ?? []).filter((h: any) => !h.page || opens(user, h.page)).map((h: any) => h.entity),
+                  ...((HEADER as any).notifications ?? []).filter((h: any) => !h.page || opens(user, h.page)).map((h: any) => h.entity)];
   const data = await loadEntities(actor, wanted);
   return <AppShell config={hit.page} kind={hit.kind} data={data} params={hit.params} wiring={wiring()} />;
 }

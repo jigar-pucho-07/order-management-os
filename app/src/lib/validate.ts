@@ -24,9 +24,19 @@ const rulesOf = (entity: string): Record<string, FieldRule> =>
   ((ENTITIES as any)[entity]?.field_rules ?? {}) as Record<string, FieldRule>;
 
 // ── typed formats ──
-const PHONE_RE = /^\+?\d{8,15}$/;   // 8 (a local landline) to 15 (E.164) digits, optional leading +
-/** A phone number without the separators people type (spaces, dashes, brackets, dots): "(0265) 234-5678" → "02652345678". */
-export const normalisePhone = (v: unknown) => String(v ?? '').replace(/[\s\-().]/g, '');
+// Pucho Order OS (owner, 30 Nov 2026): every phone / WhatsApp column is an INDIAN MOBILE — country code 91 + a 10-digit number
+// starting 6–9, digits only, stored as 91XXXXXXXXXX (what pucho-whatsapp and the Sarvam bridge dial). Accepted spellings, all
+// stored the same: 9822011245 · 919822011245 · +91 98220 11245 · +91-98220-11245 · 09822011245. Letters, other symbols, another
+// country code, a landline or a wrong length are refused. (Kernel default was 8–15 digits with an optional +: kernel-change-request.)
+const PHONE_RE = /^91[6-9]\d{9}$/;
+const PHONE_SEPARATORS = /[\s\-().]/g;
+/** A phone number in its stored form: 91 + 10 digits; anything that is not an Indian mobile is returned with only the separators removed
+ *  (so it is judged — and refused — as written, never silently turned into a valid number). */
+export const normalisePhone = (v: unknown) => {
+  const s = String(v ?? '').replace(PHONE_SEPARATORS, '');
+  const m = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(s);
+  return m ? `91${m[1]}` : s;
+};
 /** The stored form of a typed value (v4.9 review D): what a person means, so uniqueness and lookups compare like with like —
  *  email trimmed and lower-cased, phone without spaces / dashes (digits with an optional leading +), GSTIN trimmed and
  *  upper-cased. lib/dal.ts stores every write through this; scripts/db.mjs seeds through the same rule. */
@@ -115,7 +125,7 @@ export function entitySchema(entity: string, person = true) {
     } else if (r.type === 'email') {
       s = z.coerce.string().trim().max(254, 'is too long').pipe(z.email('must be a valid email address'));   // zod 4: a coerced string has no .email(); the format is z.email()
     } else if (r.type === 'phone') {
-      s = z.coerce.string().refine((v) => PHONE_RE.test(normalisePhone(v)), { message: 'must be a phone number: 8–15 digits, optional leading +' });
+      s = z.coerce.string().refine((v) => PHONE_RE.test(normalisePhone(v)), { message: 'must be an Indian mobile number: 91 followed by 10 digits starting 6–9 (e.g. 919822011245)' });
     } else if (r.type === 'gstin') {
       s = z.coerce.string().refine(isGstin, { message: 'must be a valid 15-character GSTIN (format or check character is wrong), or URP' });
     } else if (r.type === 'date' || r.no_past) {

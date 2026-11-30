@@ -116,14 +116,20 @@ export function useRelativeDefaults(fields, entity, setValues, { create = true }
 }
 const HINTS = {
   email: [(v) => /^\S+@\S+\.\S+$/.test(v), 'Enter a valid email address'],
-  phone: [(v) => /^\+?\d{8,15}$/.test(v.replace(/[\s\-().]/g, '')), 'Enter a phone number with 8 to 15 digits'],
+  // Indian mobile (owner, 30 Nov 2026) — the same rule as lib/validate.ts: 91 + 10 digits starting 6–9 (10 digits alone get 91 added)
+  phone: [(v) => /^(?:91)?[6-9]\d{9}$/.test(v.replace(/\D/g, '')) && /^\d+$/.test(v.trim()), 'Enter an Indian mobile number: 91 followed by 10 digits starting 6–9'],
   gstin: [(v) => /^urp$/i.test(v.trim()) || /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/i.test(v), 'A GSTIN has 15 characters, like 24ABCDE1234F1Z5 (or URP)'],
 };
 /** v4.9 QA: a number box takes only what a number is made of — antd's InputNumber shows any typed letter until blur, which reads as
  *  "no validation". Editing / navigation keys and shortcuts (Ctrl/Cmd + key) pass. */
 const numericKeysOnly = (e) => { if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !/[0-9.\-]/.test(e.key)) e.preventDefault(); };
 export { numericKeysOnly };
-const INPUT_ATTRS = { email: { type: 'email', inputMode: 'email', autoComplete: 'email' }, phone: { type: 'tel', inputMode: 'tel', autoComplete: 'tel' }, gstin: { autoCapitalize: 'characters', maxLength: 15 } };
+/** A phone / WhatsApp box takes digits only (owner, 30 Nov 2026): letters, +, spaces and symbols are blocked as they are typed and
+ *  stripped from a paste; at most 12 digits (91 + the 10-digit mobile). Editing / navigation keys and shortcuts pass. */
+const digitKeysOnly = (e) => { if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !/[0-9]/.test(e.key)) e.preventDefault(); };
+const PHONE_MAX = 12;
+const onlyDigits = (v) => String(v ?? '').replace(/\D/g, '').slice(0, PHONE_MAX);
+const INPUT_ATTRS = { email: { type: 'email', inputMode: 'email', autoComplete: 'email' }, phone: { type: 'tel', inputMode: 'numeric', autoComplete: 'tel', pattern: '[0-9]*', maxLength: PHONE_MAX, onKeyDown: digitKeysOnly }, gstin: { autoCapitalize: 'characters', maxLength: 15 } };
 
 /** The row a panel's `lookup` resolves to: { entity, match, by } → first row where row[match] == values[by]. */
 export function lookupRow(panel, values, data) {
@@ -222,7 +228,7 @@ export default function Fields({ fields, values, setValues, data, entity, record
             ) : f.type === 'static' ? (
               <div className="os-control-static h-10 px-3.5 rounded-lg bg-surface-2 border border-[color:var(--hair-6)] inline-flex items-center w-full text-[14px] text-ink tabular" data-os-static={f.key}>{fill(f.value ?? '{' + f.key + '}', values) || '—'}</div>
             ) : (
-              <Input id={`f-${f.key}`} {...bad} {...maxLen} {...(vtype ? INPUT_ATTRS[vtype] : {})} className="os-control w-full" value={values[f.key]} onChange={(e) => set(f.key, e.target.value)} onBlur={vtype ? () => setTouched((x) => ({ ...x, [f.key]: true })) : undefined} placeholder={f.placeholder} prefix={f.prefix} />
+              <Input id={`f-${f.key}`} {...bad} {...maxLen} {...(vtype ? INPUT_ATTRS[vtype] : {})} className="os-control w-full" value={vtype === 'phone' ? onlyDigits(values[f.key]) : values[f.key]} onChange={(e) => set(f.key, vtype === 'phone' ? onlyDigits(e.target.value) : e.target.value)} onBlur={vtype ? () => setTouched((x) => ({ ...x, [f.key]: true })) : undefined} placeholder={f.placeholder ?? (vtype === 'phone' ? '91XXXXXXXXXX' : undefined)} prefix={f.prefix} />
             )}
             </Form.Item>
             {f.help && <p className="text-xs text-ink-3 mt-1">{t(f.help)}</p>}

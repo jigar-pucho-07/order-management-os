@@ -153,7 +153,7 @@ async function seed(personas = true) {
           const t = e.types[col] ?? 'text'; let v = r[col] ?? '';
           // the DAL's stored form (lib/dal.ts storedValue): typed formats normalised, a blank declared-unique value NULL —
           // a second blank row is not a duplicate, so ON CONFLICT DO NOTHING no longer drops it silently
-          const fmt = e.formats?.[col]; if (fmt === 'email') v = String(v).trim().toLowerCase(); else if (fmt === 'phone') v = String(v).trim().replace(/[\s\-().]/g, ''); else if (fmt === 'gstin') v = String(v).trim().toUpperCase();
+          const fmt = e.formats?.[col]; if (fmt === 'email') v = String(v).trim().toLowerCase(); else if (fmt === 'phone') { v = String(v).trim().replace(/[\s\-().]/g, ''); const m = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(v); if (m) v = `91${m[1]}`; }   // Indian mobile, same rule as lib/validate.ts else if (fmt === 'gstin') v = String(v).trim().toUpperCase();
           if ((e.unique ?? []).includes(col) && String(v).trim() === '') { cols.push(`"${col.toLowerCase()}"`); vals.push(null); continue; }
           if (v === '' && t !== 'text') v = null; else if (t === 'boolean') v = ['true', '1', 'yes'].includes(String(v).toLowerCase()); else if (t === 'numeric') { const x = Number(v); v = Number.isFinite(x) ? x : null; }
           cols.push(`"${col.toLowerCase()}"`); vals.push(v);

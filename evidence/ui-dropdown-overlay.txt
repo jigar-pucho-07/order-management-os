@@ -1,0 +1,66 @@
+PASS 1366x600 tasks/new_task select: list opens
+PASS 1366x600 tasks/new_task select: list fits inside the viewport (403..587 of 600)
+PASS 1366x600 tasks/new_task select: container unchanged while open (before {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''} · open {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 tasks/new_task select: no padding / height left behind after close (after {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 tasks/new_task select: list opens
+PASS 1366x600 tasks/new_task select: list fits inside the viewport (403..543 of 600)
+PASS 1366x600 tasks/new_task select: container unchanged while open (before {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''} · open {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 tasks/new_task select: no padding / height left behind after close (after {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 tasks/new_task select: list opens
+PASS 1366x600 tasks/new_task select: list fits inside the viewport (253..437 of 600)
+PASS 1366x600 tasks/new_task select: container unchanged while open (before {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''} · open {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 tasks/new_task select: no padding / height left behind after close (after {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 tasks/new_task select: list opens
+PASS 1366x600 tasks/new_task select: list fits inside the viewport (381..521 of 600)
+PASS 1366x600 tasks/new_task select: container unchanged while open (before {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 2, 'slack': ''} · open {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 2, 'slack': ''})
+PASS 1366x600 tasks/new_task select: no padding / height left behind after close (after {'pb': '28px', 'sh': 641, 'ch': 538, 'st': 2, 'slack': ''})
+PASS 1366x600 team/add_member select: list opens
+PASS 1366x600 team/add_member select: list fits inside the viewport (274..458 of 600)
+PASS 1366x600 team/add_member select: container unchanged while open (before {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''} · open {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 team/add_member select: no padding / height left behind after close (after {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 team/add_member select: list opens
+PASS 1366x600 team/add_member select: list fits inside the viewport (445..541 of 600)
+PASS 1366x600 team/add_member select: container unchanged while open (before {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''} · open {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 team/add_member select: no padding / height left behind after close (after {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 team/add_member select: list opens
+PASS 1366x600 team/add_member select: list fits inside the viewport (383..479 of 600)
+PASS 1366x600 team/add_member select: container unchanged while open (before {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''} · open {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 team/add_member select: no padding / height left behind after close (after {'pb': '28px', 'sh': 597, 'ch': 538, 'st': 0, 'slack': ''})
+PASS 1366x600 orders page-size: list opens
+PASS 1366x600 orders page-size: list fits inside the viewport (275..459 of 600)
+PASS 1366x600 orders page-size: container unchanged while open (before {'pb': '0px', 'sh': 1069, 'ch': 544, 'st': 525, 'slack': ''} · open {'pb': '0px', 'sh': 1069, 'ch': 544, 'st': 525, 'slack': ''})
+PASS 1366x600 orders page-size: no padding / height left behind after close (after {'pb': '0px', 'sh': 1069, 'ch': 544, 'st': 525, 'slack': ''})
+PASS 390x740 tasks/new_task select: list opens
+PASS 390x740 tasks/new_task select: list fits inside the viewport (419..603 of 740)
+PASS 390x740 tasks/new_task select: container unchanged while open (before {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''} · open {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''})
+PASS 390x740 tasks/new_task select: no padding / height left behind after close (after {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''})
+PASS 390x740 tasks/new_task select: list opens
+PASS 390x740 tasks/new_task select: list fits inside the viewport (505..645 of 740)
+PASS 390x740 tasks/new_task select: container unchanged while open (before {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''} · open {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''})
+PASS 390x740 tasks/new_task select: no padding / height left behind after close (after {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''})
+PASS 390x740 tasks/new_task select: list opens
+PASS 390x740 tasks/new_task select: list fits inside the viewport (441..625 of 740)
+PASS 390x740 tasks/new_task select: container unchanged while open (before {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''} · open {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''})
+PASS 390x740 tasks/new_task select: no padding / height left behind after close (after {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 0, 'slack': ''})
+PASS 390x740 tasks/new_task select: list opens
+PASS 390x740 tasks/new_task select: list fits inside the viewport (421..561 of 740)
+PASS 390x740 tasks/new_task select: container unchanged while open (before {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 149, 'slack': ''} · open {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 149, 'slack': ''})
+PASS 390x740 tasks/new_task select: no padding / height left behind after close (after {'pb': '20px', 'sh': 813, 'ch': 664, 'st': 149, 'slack': ''})
+PASS 390x740 team/add_member select: list opens
+PASS 390x740 team/add_member select: list fits inside the viewport (318..502 of 740)
+PASS 390x740 team/add_member select: container unchanged while open (before {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''} · open {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''})
+PASS 390x740 team/add_member select: no padding / height left behind after close (after {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''})
+PASS 390x740 team/add_member select: list opens
+PASS 390x740 team/add_member select: list fits inside the viewport (489..585 of 740)
+PASS 390x740 team/add_member select: container unchanged while open (before {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''} · open {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''})
+PASS 390x740 team/add_member select: no padding / height left behind after close (after {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''})
+PASS 390x740 team/add_member select: list opens
+PASS 390x740 team/add_member select: list fits inside the viewport (575..671 of 740)
+PASS 390x740 team/add_member select: container unchanged while open (before {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''} · open {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''})
+PASS 390x740 team/add_member select: no padding / height left behind after close (after {'pb': '20px', 'sh': 589, 'ch': 589, 'st': 0, 'slack': ''})
+PASS 390x740 orders page-size: list opens
+PASS 390x740 orders page-size: list fits inside the viewport (418..602 of 740)
+PASS 390x740 orders page-size: container unchanged while open (before {'pb': '0px', 'sh': 2805, 'ch': 684, 'st': 2121, 'slack': ''} · open {'pb': '0px', 'sh': 2805, 'ch': 684, 'st': 2121, 'slack': ''})
+PASS 390x740 orders page-size: no padding / height left behind after close (after {'pb': '0px', 'sh': 2805, 'ch': 684, 'st': 2121, 'slack': ''})
+
+ui_dropdown_overlay: 64 passed · 0 failed

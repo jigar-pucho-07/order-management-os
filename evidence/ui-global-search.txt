@@ -1,0 +1,22 @@
+PASS order id ORD-2026-0412 → Orders, first result (Rohan Deshpande · ORD-2026-0412 · Calling)
+PASS click opens the order drawer on /orders (url /orders, drawer 'Rohan Deshpande')
+PASS phone typed '+91 98220 11245' → 5 orders (database 5)
+PASS phone → Customers shows Rohan Deshpande once (['Rohan Deshpande · 919822011245'])
+PASS Customers result opens /customers filtered to the phone (search box '919822011245')
+PASS 'biryani' → 5 orders (database 5)
+PASS 'ORD-' → all 30 orders shown (database 30) — no limit
+PASS 'paneer naan' → 5 orders (both words; database 5)
+PASS 'chicken stock' → Tasks contains 'Confirm chicken stock' (5 result(s))
+PASS Tasks result opens its drawer on /tasks ('Confirm chicken stock for dinner service')
+PASS 'Ramesh' → Team contains 'Ramesh Pawar' (1 result(s))
+PASS Team result opens its drawer on /team ('Ramesh Pawar')
+PASS 'CALL-2026-0397' → Calls contains 'Sneha Joshi' (1 result(s))
+PASS Calls result opens its drawer on /calls ('Sneha Joshi')
+PASS 'whatsapp failed' → Activity contains 'Kitchen WhatsApp failed' (5 result(s))
+PASS Activity result opens its drawer on /activity ('Kitchen WhatsApp failed')
+PASS nonsense → no groups, a plain 'No matches' line
+PASS Kitchen sees only Kitchen / Tasks groups (['Kitchen', 'Tasks'])
+PASS Kitchen 'ORD-' → 5 (its queue in the database: 5)
+PASS Kitchen cannot find a Calling order's customer (Rohan Deshpande)
+
+ui_global_search: 20 passed · 0 failed

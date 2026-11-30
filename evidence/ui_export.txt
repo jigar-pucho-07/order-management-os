@@ -1,5 +1,8 @@
 PASS filtered Orders on screen: 4 rows (read 4 ids across pages)
-KPI bar: [['Awaiting confirmation', '16'], ['Preparing', '5'], ['Ready to go', '7'], ['Cancelled this week', '1']]
+KPI bar: [['Awaiting confirmation', '10'], ['Preparing', '5'], ['Ready to go', '5'], ['Cancelled this week', '1']]
+PASS CSV has the 4 filtered rows (got 4), not the whole orders table
+PASS CSV header is the page's columns only: ['Order ID', 'Customer', 'Channel', 'Items', 'Total', 'Status', 'Placed', 'Channel order ref', 'Customer phone']
+PASS no CSV cell starts with a formula character
 PASS file name orders-report-2026-11-30.pdf
 PASS download is a real PDF
 PASS PDF pages: 1
@@ -11,17 +14,17 @@ PASS PDF has 'Channel: Zomato'
 PASS PDF has 'All time'
 PASS PDF has 'Insights'
 PASS PDF has 'Summary'
-PASS PDF KPI 'Awaiting confirmation' = '16'
+PASS PDF KPI 'Awaiting confirmation' = '10'
 PASS PDF KPI 'Preparing' = '5'
-PASS PDF KPI 'Ready to go' = '7'
+PASS PDF KPI 'Ready to go' = '5'
 PASS PDF KPI 'Cancelled this week' = '1'
 PASS PDF record count 4 == screen 4
 PASS every filtered Order_ID is in the PDF (4)
 PASS footer 'Page n of m' on every page
 PASS insights section is computed or says not enough data
-PASS all-rows PDF record count 39 == 39
-PASS all-rows PDF paginates: 4 pages for 39 rows
-PASS every Order_ID once (39 unique of 39)
+PASS all-rows PDF record count 30 == 30
+PASS all-rows PDF paginates: 2 pages for 30 rows
+PASS every Order_ID once (30 unique of 30)
 PASS footer on every page (all rows)
 PASS no blank page
 PASS table header repeats on later pages
@@ -33,10 +36,10 @@ PASS print output is A4 (842x595pt)
 PASS print footer 'Page n of m'
 PASS print view is removed after printing / Close
 PASS overview file name overview-report-2026-11-30.pdf
-PASS Overview PDF KPI 'Orders today' = '15'
-PASS Overview PDF KPI 'Awaiting confirmation' = '16'
+PASS Overview PDF KPI 'Orders today' = '6'
+PASS Overview PDF KPI 'Awaiting confirmation' = '10'
 PASS Overview PDF KPI 'Preparing' = '5'
-PASS Overview PDF KPI 'Revenue today' = '₹3,289'
+PASS Overview PDF KPI 'Revenue today' = '₹2,389'
 PASS every chart title is in the PDF ['ORDERS BY DAY', 'ORDERS BY CHANNEL']
 PASS charts are embedded as images
 PASS Overview has insights + footer
@@ -44,12 +47,13 @@ PASS Overview print view has the KPIs and chart titles
 PASS Overview print view has the chart images
 PASS Close removes the Overview print view
 PASS /kitchen: PDF has 5 records == screen 5
-PASS /delivery: PDF has 7 records == screen 7
-PASS /calls: PDF has 18 records == screen 18
-PASS /customers: PDF has 39 records == screen 39
-PASS /tasks: PDF has 14 records == screen 14
-PASS /team: PDF has 5 records == screen 5
-PASS /activity: PDF has 21 records == screen 21
+PASS /kitchen: report names no customer (insights use the page's columns only)
+PASS /delivery: PDF has 5 records == screen 5
+PASS /calls: PDF has 17 records == screen 17
+PASS /customers: PDF has 30 records == screen 30
+PASS /tasks: PDF has 13 records == screen 13
+PASS /team: PDF has 4 records == screen 4
+PASS /activity: PDF has 20 records == screen 20
 PASS no console/runtime errors []
 PASS /orders: page is dark before export
 PASS /orders dark: valid PDF
