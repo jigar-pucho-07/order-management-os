@@ -1,0 +1,34 @@
+{
+  "os": "Pucho Order OS",
+  "url": "http://localhost:3400",
+  "at": "2026-11-30T16:02",
+  "passed": 87,
+  "failed": 4,
+  "failures": [
+    "Q1 workflows wired 0/1 \u2014 the rest are SIMULATED by the app (WEBHOOK_<FLOW> unset); step 7 is not done",
+    "Q1 admin: the header says workflows are SIMULATED \u2014 WEBHOOK_<FLOW> not set on this deployment",
+    "Q1 kitchen: the header says workflows are SIMULATED \u2014 WEBHOOK_<FLOW> not set on this deployment",
+    "Q1 delivery: the header says workflows are SIMULATED \u2014 WEBHOOK_<FLOW> not set on this deployment"
+  ],
+  "test_records": [],
+  "webhook_seconds": {},
+  "screenshots": [
+    "evidence\\qa\\admin-overview.png",
+    "evidence\\qa\\admin-orders.png",
+    "evidence\\qa\\admin-kitchen.png",
+    "evidence\\qa\\admin-delivery.png",
+    "evidence\\qa\\admin-calls.png",
+    "evidence\\qa\\admin-customers.png",
+    "evidence\\qa\\admin-tasks.png",
+    "evidence\\qa\\admin-team.png",
+    "evidence\\qa\\admin-activity.png",
+    "evidence\\qa\\admin-settings.png",
+    "evidence\\qa\\kitchen-kitchen.png",
+    "evidence\\qa\\kitchen-tasks.png",
+    "evidence\\qa\\kitchen-settings.png",
+    "evidence\\qa\\delivery-delivery.png",
+    "evidence\\qa\\delivery-tasks.png",
+    "evidence\\qa\\delivery-settings.png",
+    "evidence\\qa\\phone-home.png"
+  ]
+}
