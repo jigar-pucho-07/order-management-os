@@ -1,0 +1,8 @@
+# node --test tests/security_config.test.mjs — BEFORE the os.yaml fixes (RED), 2026-11-30T13:46:17+05:30
+✖ SA-04: the Kitchen role holds no direct patch of orders — "Mark ready" is a flow action that can only set Status Ready (1.6214ms)
+✖ SA-04: Delivery holds no direct patch of orders; only the Owner may confirm / cancel by hand (0.2702ms)
+✖ SA-03: the review WhatsApp goes to the stored order's phone, with words from the record, and the effect writes only Delivered_By (1.1495ms)
+✖ SA-03: the Mark delivered modal passes only the Order_ID from the row (1.2819ms)
+ℹ tests 4
+ℹ pass 0
+ℹ fail 4
