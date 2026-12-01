@@ -321,6 +321,251 @@ export const code = async (inputs) => deliveryDecide({ prep: inputs.prep, patch:
                 "activity · unknown action → 400. Save before send; no step continues on failure. No AI step. Built by tools/build_order_flows.py "
                 "(not by build_flows.py).", t, ["webhook", "http", "telegram-bot"])
 
+# ═════════════════════════════════════════════ TELEGRAM_ORDER ═════════════════════════════════════════════
+# docs/telegram-ordering-spec.md "Flow TELEGRAM_ORDER" (owner-approved 1 Dec 2026). Its rules live in a library of their own,
+# app/src/custom/flows/telegram-order-lib.js, inlined the same way (order-flow-lib.js is not used by this flow and not changed).
+TG_LIB_PATH = os.path.join(ROOT, "app", "src", "custom", "flows", "telegram-order-lib.js")
+with open(TG_LIB_PATH, encoding="utf-8") as fh:
+    TG_LIB = re.sub(r"^export ", "", fh.read(), flags=re.M)
+def tg_lib_node(n, body, inputs, disp):
+    src = f"// lib: app/src/custom/flows/telegram-order-lib.js (copied verbatim by tools/build_order_flows.py — edit the library, never this copy)\n{TG_LIB}\n// end lib\n{body.strip()}\n"
+    return code(n, src, inputs, disp)
+
+def telegram_trigger():
+    """The owner's export (PR - TELEGRAM_AGENT.json) trigger, settings copied as exported; auth "" (portable — pick the bot connection
+    in Studio). Its output is the raw Telegram Update; step_converse reads it as {{trigger}} (the export's own step_prep does the same)."""
+    return {"name": "trigger", "valid": True, "displayName": "New Telegram message (telegram-bot)", "type": "TOOL_TRIGGER",
+            "settings": {"pieceName": "@puchoaistudio/tool-telegram-bot", "pieceVersion": "2.0.1", "input": {"auth": ""},
+                         "sampleData": {"outputMode": "plain"}, "propertySettings": {"auth": {"type": "MANUAL"}}, "triggerName": "new_telegram_message"},
+            "nextAction": None}
+
+def telegram_kb(n, chat_ref, message_ref, markup_ref, disp):
+    """send_text_message to the CUSTOMER: as telegram() plus reply_markup (JSON prop, registry: telegram-bot send_text_message) — a
+    ReplyKeyboardMarkup / ReplyKeyboardRemove object built in CODE."""
+    st = telegram(n, chat_ref, message_ref, disp)
+    st["settings"]["input"]["reply_markup"] = markup_ref
+    return st
+
+def telegram_order():
+    V = lambda *k: ref("step_converse", *k)
+    ST = ref("step_order_insert", "status")
+    OID = ref("step_order_insert", "body", 0, "Order_ID")
+    CHAT = V("chat_id")
+    SESSION_COLS = ["Chat_ID", "Telegram_Name", "Step", "Customer_Name", "Customer_Phone", "Delivery_Address", "Cart", "Updated_At", "Order_ID"]
+    ORDER_COLS = ["Order_ID", "Placed_At", "Channel", "Channel_Order_Ref", "Customer_Name", "Customer_Phone", "Items_Summary", "Total_INR",
+                  "Delivery_Address", "Status", "Confirmed_At", "Telegram_Chat_ID", "Review_Sent"]
+    act = lambda n, data, disp, token=None: insert(n, "activity", {"Activity_ID": "", "Source": "TELEGRAM_ORDER", **data}, disp, token=token)
+    t = telegram_trigger()
+    consts = constants(K, {"app_url": "SET_IN_STUDIO_APP_URL", "inbound_token": TOKEN_PLACEHOLDER, "company_name": "SET_IN_STUDIO_COMPANY_NAME",
+                           "telegram_owner_chat_id": OWNER_CHAT_PLACEHOLDER, "telegram_kitchen_chat_id": KITCHEN_CHAT_PLACEHOLDER,
+                           "flow": "TELEGRAM_ORDER", "limits": {"lines": 20, "qty": 20, "name": 80, "address": 200}},
+                       "Constants — app URL, token, restaurant name, Telegram owner + kitchen group chat ids, limits")
+    sess = read("step_session_read", "telegram_sessions", "Read the Telegram chats (this chat's session); every answer is data — non-2xx = unavailable")
+    menu = read("step_menu_read", "menu_items", "Read the menu (only Available items are offered; prices come from here)")
+    conv = tg_lib_node("step_converse", """
+// the whole turn: /start, name, phone, items, address, confirm — the next step, the session row, the reply + keyboard, or the order
+export const code = async (inputs) => converse({ update: inputs.update, sessions: inputs.sessions, menu: inputs.menu, ownerChat: inputs.owner_chat,
+  kitchenChat: inputs.kitchen_chat, companyName: inputs.company, limits: inputs.limits });""",
+        {"update": "{{trigger}}", "sessions": "{{step_session_read}}", "menu": "{{step_menu_read}}", "owner_chat": C("telegram_owner_chat_id"),
+         "kitchen_chat": C("telegram_kitchen_chat_id"), "company": C("company_name"), "limits": C("limits")},
+        "Converse (state machine, no AI): read the Update, find the chat's session, decide the next step + reply keyboard, or the order "
+        "(total = Σ qty × menu price); every customer value HTML-escaped (CODE)")
+
+    # ── r1: what this message needs ──
+    ignored = respond("step_ignored_done", {"ok": True, "ignored": True, "reason": V("reason")}, "Return: ignored (group chat, bot, not a message) — nothing written or sent")
+    other = respond("step_other_done", {"ok": True, "ignored": True, "reason": "unknown action"}, "Return: nothing to do (unknown action) — nothing written or sent")
+    un_act = act("step_unavailable_activity", {"At": V("At"), "Order_ID": "", "Event": "Telegram order bot could not read its data — customer asked to try again",
+                 "Detail": V("act_detail"), "Level": "Error"}, "Log the failed read (activity, Level Error) — the session is not touched")
+    un_tg = telegram_kb("step_unavailable_telegram", CHAT, V("sorry_html"), V("sorry_markup"), "Telegram the customer: sorry, try again in a few minutes (last)")
+    un_done = respond("step_unavailable_done", {"ok": False, "error": "a read failed — customer asked to try again", "chat_id": CHAT}, "Return: unavailable")
+
+    def reply(sfx, write):
+        X = lambda k: ref(f"step_reply_outcome{sfx}", k)
+        out = tg_lib_node(f"step_reply_outcome{sfx}", f"""
+// the reply when the session was saved; else the "send /start" apology and the token for the Error activity (only then)
+export const code = async (inputs) => replyOutcome({{ conv: inputs.conv, write: inputs.write, token: inputs.token }});""",
+            {"conv": "{{step_converse}}", "write": "{{" + write["name"] + "}}", "token": C("inbound_token")},
+            "Saved? the reply + keyboard, or the apology + the activity token (CODE)")
+        a = act(f"step_reply_activity{sfx}", {"At": X("At"), "Order_ID": "", "Event": X("Event"), "Detail": X("Detail"), "Level": X("Level")},
+                "Log a session write the app refused (activity, Level Error). Carries the inbound token ONLY then: when the session was saved "
+                "it has none, the app answers 403 and writes nothing (the house pattern of ORDER_INTAKE's key check)", token=X("act_token"))
+        tg = telegram_kb(f"step_reply_telegram{sfx}", CHAT, X("html"), X("reply_markup"), "Telegram the customer: the next question + its reply keyboard (last)")
+        done = respond(f"step_reply_done{sfx}", {"ok": X("saved"), "step": V("session", "Step"), "chat_id": CHAT}, "Return: replied")
+        return chain(write, out, a, tg, done)
+    s_new = insert("step_session_insert", "telegram_sessions", {"Session_ID": "", **{c: V("session", c) for c in SESSION_COLS}},
+                   "Save the new chat (Session_ID numbered by the app; Chat_ID unique — a second first message racing this one gets 409)")
+    s_upd = patch("step_session_patch", "telegram_sessions", "Session_ID", V("session_id"), {c: V("session", c) for c in SESSION_COLS if c not in ("Chat_ID", "Order_ID")},
+                  "Save the chat's next step, name, phone, address, cart (PATCH by Session_ID)")
+    r1 = router("step_router", "Ignored, unavailable, reply (new / known chat) or place the order?", [
+        ("ignored", TEXT_IS(V("action"), "ignored"), ignored),
+        ("unavailable (a read failed)", TEXT_IS(V("action"), "unavailable"), chain(un_act, un_tg, un_done)),
+        ("reply, new chat", [TEXT_IS(V("action"), "reply"), TEXT_IS(V("session_mode"), "new")], reply("_new", s_new)),
+        ("reply", TEXT_IS(V("action"), "reply"), reply("", s_upd)),
+        ("place the order", TEXT_IS(V("action"), "place"), None),
+        ("anything else", None, other)])
+
+    # ── place: the order first, then r2 on the app's answer (sequential, not nested) ──
+    order = insert("step_order_insert", "orders", {c: V("order", c) for c in ORDER_COLS},
+                   "Save the order: Channel Telegram, Status Confirmed - Preparing, Confirmed_At, Total_INR (code), Telegram_Chat_ID; "
+                   "Channel_Order_Ref TG-<chat>-<update> — a Telegram retry of the same update answers 409. Every answer is data")
+    def placed(sfx, alerts):
+        steps = [patch(f"step_session_done{sfx}", "telegram_sessions", "Session_ID", V("session_id"), {"Step": "done", "Order_ID": OID, "Updated_At": V("At")},
+                       "Session → done, Order_ID = the order just saved"),
+                 act(f"step_placed_activity{sfx}", {"At": V("At"), "Order_ID": OID,
+                     "Event": "New Telegram order — kitchen and owner alerted" if alerts else "New Telegram order — no group alert sent (chat ids not set)",
+                     "Detail": V("summary") if alerts else f"{V('act_detail')} · {V('summary')}", "Level": "Info" if alerts else "Warning"},
+                     "Log the order (activity) — BEFORE any Telegram"),
+                 telegram_kb(f"step_customer_telegram{sfx}", CHAT, V("confirm_head") + OID + V("confirm_tail"), V("done_markup"),
+                             "Telegram the customer: order confirmed (Order ID, items, total, address); keyboard removed")]
+        if alerts:
+            steps += [telegram(f"step_kitchen_telegram{sfx}", V("kitchen_chat"), V("kitchen_head") + OID + V("kitchen_tail"), "Telegram the kitchen group: start preparing"),
+                      telegram(f"step_owner_telegram{sfx}", V("owner_chat"), V("owner_head") + OID + V("owner_tail"), "Telegram the owner group: new Telegram order (last)")]
+        sent = "sent" if alerts else "not sent"
+        steps.append(respond(f"step_placed_done{sfx}", {"ok": True, "Order_ID": OID, "Channel_Order_Ref": V("order", "Channel_Order_Ref"), "telegram_customer": "sent",
+                                                         "telegram_kitchen": sent, "telegram_owner": sent}, "Return: order placed" + ("" if alerts else ", no group alerts")))
+        return chain(*steps)
+    dup = chain(patch("step_session_done_dup", "telegram_sessions", "Session_ID", V("session_id"), {"Step": "done", "Updated_At": V("At")},
+                      "Session → done (the order was saved by an earlier delivery of this update)"),
+                telegram_kb("step_dup_telegram", CHAT, V("dup_html"), V("done_markup"), "Telegram the customer: already confirmed (no group alerts — they went with the first save)"),
+                respond("step_dup_done", {"ok": True, "duplicate": True, "Channel_Order_Ref": V("order", "Channel_Order_Ref")}, "Return: already placed (409)"))
+    refused = chain(act("step_refused_activity", {"At": V("At"), "Order_ID": "", "Event": "Telegram order refused by the app — customer asked to tap Confirm again",
+                        "Detail": f"HTTP {ST} · {V('summary')}", "Level": "Error"}, "Log the refusal (activity, Level Error); the session stays at confirm"),
+                    telegram_kb("step_refused_telegram", CHAT, V("sorry_html"), V("sorry_markup"), "Telegram the customer: sorry, could not save — tap Confirm again (last)"),
+                    respond("step_refused_done", {"ok": False, "error": "the app refused the order", "status": ST, "Channel_Order_Ref": V("order", "Channel_Order_Ref")},
+                            "Return: refused (the app's status in the body)"))
+    saved = is2xx(ST) + [EXISTS(OID)]
+    r2 = router("step_order_router", "Order saved (group chats set or not), already placed (409), or refused?", [
+        ("placed + alerts", saved + [TEXT_IS(V("alerts"), "yes")], placed("", True)),
+        ("placed, no group chats", saved, placed("_na", False)),
+        ("already placed (409)", is_status(ST, 409), dup),
+        ("refused", None, refused)])
+    chain(t, consts, sess, menu, conv, r1)
+    r1["nextAction"] = chain(order, r2)
+    return flow("TELEGRAM_ORDER", "Telegram ordering bot: new Telegram message → constants → read the chat's session + the menu → converse (code state machine, "
+                "no AI) → reply (save the session, then the next question with a reply keyboard) or place (save the order → on the app's answer: session done, "
+                "activity, Telegram customer → kitchen → owner LAST; 409 = already placed; refused = Error + sorry). No step continues on failure; every http "
+                "answer is data (failureMode continue_all). Built by tools/build_order_flows.py.", t, ["telegram-bot", "http", "webhook"])
+
+TG_SAMPLES = {
+    "start": {"update_id": 900000001, "message": {"message_id": 11, "date": 1796000000, "chat": {"id": 584120377, "type": "private", "first_name": "Neha"},
+              "from": {"id": 584120377, "is_bot": False, "first_name": "Neha", "last_name": "K"}, "text": "/start"}},
+    "share_phone": {"update_id": 900000003, "message": {"message_id": 13, "date": 1796000040, "chat": {"id": 584120377, "type": "private", "first_name": "Neha"},
+                    "from": {"id": 584120377, "is_bot": False, "first_name": "Neha"}, "contact": {"phone_number": "919822033456", "first_name": "Neha", "user_id": 584120377}}},
+    "add_item": {"update_id": 900000004, "message": {"message_id": 14, "date": 1796000060, "chat": {"id": 584120377, "type": "private"},
+                 "from": {"id": 584120377, "is_bot": False, "first_name": "Neha"}, "text": "2 x Butter Naan"}},
+    "confirm": {"update_id": 900000007, "message": {"message_id": 17, "date": 1796000120, "chat": {"id": 584120377, "type": "private"},
+                "from": {"id": 584120377, "is_bot": False, "first_name": "Neha"}, "text": "Confirm"}},
+    "group_message_ignored": {"update_id": 900000099, "message": {"message_id": 99, "date": 1796000200, "chat": {"id": -1001234567890, "type": "supergroup", "title": "Kitchen"},
+                              "from": {"id": 584120377, "is_bot": False, "first_name": "Neha"}, "text": "hello"}},
+}
+
+TG_VERIFY = [
+    "VERIFY-ON-IMPORT: the trigger (tool-telegram-bot new_telegram_message): pick the bot connection in its auth box (\"\" in the JSON) and ACTIVATE the "
+    "flow — activation registers the bot's webhook with Telegram (a bot has ONE webhook: another flow using the same bot stops receiving)",
+    "VERIFY-ON-IMPORT: the trigger output is the raw Telegram Update (update_id, message{chat, from, text, contact}) as in the owner's TELEGRAM_AGENT "
+    "export; step_converse reads {{trigger}} and also accepts a {body: Update} wrapper and edited_message",
+    "VERIFY-ON-IMPORT: send_text_message reply_markup (JSON prop) accepts the object step_converse builds (ReplyKeyboardMarkup {keyboard, resize_keyboard, "
+    "one_time_keyboard} / {remove_keyboard: true}); if Studio wants a JSON string, the keyboards do not show — check the first reply",
+    "VERIFY-ON-IMPORT: a tapped reply-keyboard button arrives as an ordinary message whose text is the label; Share phone (request_contact) arrives as "
+    "message.contact.phone_number (no text)",
+    "VERIFY-ON-IMPORT: the message boxes of step_customer_telegram* / step_kitchen_telegram / step_owner_telegram join three references "
+    "(head + the app's Order_ID + tail) — re-check after import that all three are still there",
+    "VERIFY-ON-IMPORT: the app accepts a NEW order straight at Status Confirmed - Preparing with Channel Telegram and Telegram_Chat_ID (os.yaml R21; "
+    "the stage machine must allow it) — place one test order and read step_order_insert's output (201)",
+    "step_reply_activity* carries the inbound token only when the session write failed; on every normal message it sends none and the app answers "
+    "403 (nothing written) — that 403 in the run log is expected",
+    "GET /api/data/telegram_sessions and /menu_items answer the whole table (the door has no filter) — fine at today's volume",
+    "Two messages of one NEW chat in the same second: the second session insert answers 409 and the customer is asked to send /start (Error activity)",
+]
+def _register_telegram_order():
+  """Called once the contract tables below exist (they are shared with the three other flows; their entries are not touched)."""
+  UNVERIFIED["TELEGRAM_ORDER"] = COMMON_VERIFY + TG_VERIFY
+  CAPS["TELEGRAM_ORDER"] = [
+    "receive_message=telegram-bot:trigger", "read_sessions=step_session_read:http:read", "read_menu=step_menu_read:http:read",
+    "converse=step_converse:code:transform", "route=step_router:router:route", "answer_ignored=step_ignored_done:webhook:respond",
+    "answer_other=step_other_done:webhook:respond",
+    "log_unavailable=step_unavailable_activity:http:write", "sorry_unavailable=step_unavailable_telegram:telegram-bot:write", "answer_unavailable=step_unavailable_done:webhook:respond",
+    "save_new_session=step_session_insert:http:write", "outcome_new=step_reply_outcome_new:code:transform", "log_reply_new=step_reply_activity_new:http:write",
+    "reply_new=step_reply_telegram_new:telegram-bot:write", "answer_reply_new=step_reply_done_new:webhook:respond",
+    "save_session=step_session_patch:http:write", "outcome=step_reply_outcome:code:transform", "log_reply=step_reply_activity:http:write",
+    "reply=step_reply_telegram:telegram-bot:write", "answer_reply=step_reply_done:webhook:respond",
+    "save_order=step_order_insert:http:write", "route_order=step_order_router:router:route",
+    "session_done=step_session_done:http:write", "log_placed=step_placed_activity:http:write", "confirm_customer=step_customer_telegram:telegram-bot:write",
+    "alert_kitchen=step_kitchen_telegram:telegram-bot:write", "alert_owner=step_owner_telegram:telegram-bot:write", "answer_placed=step_placed_done:webhook:respond",
+    "session_done_na=step_session_done_na:http:write", "log_placed_na=step_placed_activity_na:http:write", "confirm_customer_na=step_customer_telegram_na:telegram-bot:write",
+    "answer_placed_na=step_placed_done_na:webhook:respond",
+    "session_done_dup=step_session_done_dup:http:write", "confirm_dup=step_dup_telegram:telegram-bot:write", "answer_dup=step_dup_done:webhook:respond",
+    "log_refused=step_refused_activity:http:write", "sorry_refused=step_refused_telegram:telegram-bot:write", "answer_refused=step_refused_done:webhook:respond"]
+  COVERS["TELEGRAM_ORDER"] = ["R19", "R20", "R21", "R22"]
+  PIECES["TELEGRAM_ORDER"] = ["telegram-bot", "http", "webhook"]
+  NAMES["TELEGRAM_ORDER"] = ["new_telegram_message", "return_response", "send_request", "send_text_message"]
+
+def telegram_order_checklist():
+    unv = "\n".join(f"- {u}" for u in UNVERIFIED["TELEGRAM_ORDER"])
+    body = "\n".join(f"### {k}\n```json\n{json.dumps(v, indent=2, ensure_ascii=False)}\n```\n" for k, v in TG_SAMPLES.items())
+    return f"""# TELEGRAM_ORDER — Studio checklist (pucho-os 5.1.2 custom flow, tools/build_order_flows.py)
+
+Customers order in the restaurant's Telegram bot, step by step (docs/telegram-ordering-spec.md): `/start` → name → phone (**Share phone**
+button or a typed Indian mobile) → items from the menu (tap an item = +1, `2 x Butter Naan`, `3 4` = item 3 × 4; **Done** / **Clear** /
+**Cancel**) → address → summary with the total (code: Σ qty × menu price) → **Confirm** / **Cancel**. No AI: the customer's Confirm is the
+confirmation, so the order is saved as **Channel Telegram, Status Confirmed - Preparing** and the kitchen + owner groups are told at once.
+
+## Before import
+- Never commit a real token: `SET_IN_STUDIO_INBOUND_TOKEN` stays a placeholder in `workflows/`. This flow is not in os.yaml's `flows:`, so
+  `build_deploy.py` does **not** fill it — paste the values below in Studio's constants step after import.
+- The app must have the **menu_items** and **telegram_sessions** tables and the orders column **Telegram_Chat_ID** / Channel **Telegram**
+  (os.yaml R19–R22). Fill the Menu page first: the bot offers only items with Available = Yes.
+
+## Studio-side values to set (step `step_constants`)
+| constant | set to |
+|---|---|
+| `app_url` | the app's public URL, no trailing slash (Settings › App URL) |
+| `inbound_token` | this flow's token: `INBOUND_TOKEN_TELEGRAM_ORDER` from the app's environment (or the shared INBOUND_TOKEN) |
+| `company_name` | the restaurant's name — the bot's welcome line says "Welcome to <name>!" (a placeholder = no name) |
+| `telegram_owner_chat_id` | the **owner group**'s Telegram chat id (e.g. `-1001234567890`). A placeholder or empty value = no group alert (both or none) |
+| `telegram_kitchen_chat_id` | the **kitchen group**'s Telegram chat id. A placeholder or empty value = no group alert (both or none) |
+| `limits` | `lines` 20 · `qty` 20 · `name` 80 · `address` 200 (the spec's limits; lower them if you like, do not raise `lines` past 20 — the Cart column holds 2000 characters) |
+
+## Steps
+1. Import `TELEGRAM_ORDER.json`.
+2. **Bot connection — in the trigger AND in every Telegram step.** The trigger (`New Telegram message`) and the nine send steps
+   (`step_unavailable_telegram`, `step_reply_telegram_new`, `step_reply_telegram`, `step_customer_telegram`, `step_kitchen_telegram`,
+   `step_owner_telegram`, `step_customer_telegram_na`, `step_dup_telegram`, `step_refused_telegram`) each have an **auth** box: pick the same
+   bot connection (the JSON carries `""` — portable). Re-check `chat_id`, `message` and `reply_markup` after picking it.
+3. Set the constants above.
+4. **Activate (publish) the flow — that sets the bot's webhook.** Telegram delivers a bot's messages to ONE webhook: if another flow
+   (e.g. TELEGRAM_AGENT) uses the same bot, it stops receiving. Use a dedicated ordering bot.
+5. Add the bot to the owner and kitchen **groups** (it only posts there; messages in a group are ignored — the bot takes orders in private chats only).
+6. Test: open the bot in Telegram, send `/start`, walk through to **Confirm**; the order shows on Orders / Kitchen (Channel Telegram, Confirmed - Preparing).
+7. Self-check: `step_converse`, `step_reply_outcome_new`, `step_reply_outcome` start with `// @ts-nocheck`; the code after `// end lib` is under 10 lines.
+
+{TELEGRAM_SETUP}{FAILURE_SECTION}## Behaviour to expect
+- **Order of work.** Reply: read session + menu → converse → save the session (new chat: insert; known chat: PATCH by Session_ID) → the
+  next question on Telegram with its keyboard → Return. Place: save the order → (router on the app's answer) session done + Order_ID →
+  activity Info → Telegram customer (confirmation, keyboard removed) → kitchen group → owner group → Return. Every Telegram send is after every write.
+- **Ignored** (nothing written or sent): a group / channel message, a message from a bot, any update that is not a message.
+- **Cancel / `/cancel`** at any step: cart emptied, Step done, "Send /start to order again". **`/start`** at any step: a fresh order (the
+  name used last time is offered as a button). Anything unexpected: the current question again.
+- **Limits:** ≤ 20 lines, 1–20 of each item, name ≤ 80, address ≤ 200; only Available items (an item switched off after it was added is
+  removed at the summary / Confirm and the customer is told). Every customer value in a message is HTML-escaped.
+- **Session read or menu read fails** (non-2xx): an Error activity row and "Sorry, we cannot take orders right now — try again"; the session is not touched.
+- **Session write refused:** an Error activity row and "Sorry, something went wrong — send /start".
+- **Order 409** (Telegram re-delivered the same Confirm: `Channel_Order_Ref` = `TG-<chat>-<update_id>`): already placed → session done,
+  the customer told it is confirmed; **no second group alert**.
+- **Order refused** (any other non-2xx): an Error activity row; the customer is told "could not save — tap Confirm to try again" (the
+  session stays at confirm). No group alert.
+- **Group chat ids not set:** the order is saved and confirmed to the customer; an activity row (Warning) names the missing constant; no group alert.
+
+## Residual risks (no failure-as-data on Telegram — owner accepted)
+- **A send fails** (bot blocked by the customer, bad chat id, Telegram down): the run ends at that send; everything before it is saved.
+  A failed customer confirmation skips the kitchen + owner alerts of that order — the order is on the Kitchen page (Confirmed - Preparing).
+
+## Test updates (what the trigger delivers — paste into a Studio test, or `node --test tests/telegram_order.test.mjs`)
+{body}
+## UNVERIFIED / VERIFY-ON-IMPORT (not seen live)
+{unv}
+"""
+
 # ═════════════════════════════════════════════ contracts, checklists, samples ═════════════════════════════════════════════
 COMMON_VERIFY = [
     "VERIFY-ON-IMPORT: every http step shows Failure mode = \"Continue on all errors\" (failureMode 'continue_all') and Stop flow unticked; "
@@ -408,7 +653,7 @@ def contract(name):
             "require_capabilities": CAPS[name], "unverified_outputs": UNVERIFIED[name],
             "note": "Stricter than build_flows' generic contract: every write, send, call and http request is pinned to its step (outcome=node:tool:capability). "
                     "Every http step: failureMode continue_all, stopFlow false; no step continues on failure; every Telegram step format HTML "
-                    "(tests/order_flows.test.mjs checks it)."}
+                    f"({'tests/telegram_order.test.mjs' if name == 'TELEGRAM_ORDER' else 'tests/order_flows.test.mjs'} checks it)."}
 
 SAMPLES = {
     "ORDER_INTAKE": {
@@ -456,6 +701,7 @@ TELEGRAM_SETUP = """## Telegram (every Telegram step)
 
 def checklist(name):
     if name == "DELIVERY": return delivery_checklist()
+    if name == "TELEGRAM_ORDER": return telegram_order_checklist()
     s = SAMPLES[name]
     common = """## Before import
 - Never commit a real token: `SET_IN_STUDIO_INBOUND_TOKEN` stays a placeholder in `workflows/`. This flow is not in os.yaml's `flows:`, so
@@ -626,17 +872,20 @@ def mutation(fl, contract_path, victim):
         p = os.path.join(d, "mutant.json"); json.dump(m, open(p, "w", encoding="utf-8"))
         return validate(p, contract_path)
 
+_register_telegram_order()
+
 def main():
     failed = False
     for name, build, victim in (("ORDER_INTAKE", order_intake, "step_call_insert"), ("CALL_RESULT", call_result, "step_order_result"),
-                                ("DELIVERY", delivery, "step_order_patch")):
+                                ("DELIVERY", delivery, "step_order_patch"), ("TELEGRAM_ORDER", telegram_order, "step_placed_activity")):
         d = os.path.join(WF, name); fl = build()
         fp = save(fl, os.path.join(d, f"{name}.json"))
         cp = os.path.join(d, f"{name}.contract.json")
         with open(cp, "w", encoding="utf-8", newline="\n") as fh: json.dump(contract(name), fh, indent=2, ensure_ascii=False); fh.write("\n")
         with open(os.path.join(d, f"{name}.CHECKLIST.md"), "w", encoding="utf-8", newline="\n") as fh: fh.write(checklist(name))
-        if name in SAMPLES: os.makedirs(os.path.join(d, "samples"), exist_ok=True)
-        for k, v in SAMPLES.get(name, {}).items():
+        samples = TG_SAMPLES if name == "TELEGRAM_ORDER" else SAMPLES.get(name, {})
+        if samples: os.makedirs(os.path.join(d, "samples"), exist_ok=True)
+        for k, v in samples.items():
             with open(os.path.join(d, "samples", f"{k}.json"), "w", encoding="utf-8", newline="\n") as fh: json.dump(v, fh, indent=2, ensure_ascii=False); fh.write("\n")
         rc, line = validate(fp, cp)
         mrc, mline = mutation(json.load(open(fp, encoding="utf-8")), cp, victim)
