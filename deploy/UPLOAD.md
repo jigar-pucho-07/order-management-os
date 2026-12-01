@@ -1,15 +1,15 @@
-# Pucho Order OS — portal upload (30 Nov 2026)
+# Pucho Order OS — portal upload (01 Dec 2026)
 
 > **Never paste the env file, or any value in it, into a chat, a ticket, an email or a screenshot.** It holds live secrets. If one
 > leaked, rotate it (below) — and treat the old value as public.
 
 | Portal field | File | Size |
 |---|---|---|
-| **App Zip File** | `deploy-ready.zip` — the ONLY zip to upload; it passed `--check-zip` (rule 13). Never `npm run package`, never a zip you made | 792 KB |
+| **App Zip File** | `deploy-ready.zip` — the ONLY zip to upload; it passed `--check-zip` (rule 13). Never `npm run package`, never a zip you made | 808 KB |
 | **Env File** | `pucho-order-os.env` | 0 KB |
-| **Flow Files (JSON)** | all 2 files in `flows/` | 29 KB, 27 KB |
-| **DB (SQL) File** | `pucho-order-os-schema.sql` — **a real client** (no data) | 32 KB |
-| | `pucho-order-os-DEMO-ONLY-db.sql` — **demo / staging only** | 72 KB |
+| **Flow Files (JSON)** | all 2 files in `flows/` | 100 KB, 27 KB |
+| **DB (SQL) File** | `pucho-order-os-schema.sql` — **a real client** (no data) | 40 KB |
+| | `pucho-order-os-DEMO-ONLY-db.sql` — **demo / staging only** | 85 KB |
 
 ## First step after go-live — the temporary administrator
 1. Wait until `https://<domain>/api/health` answers ok, then open the app and sign in with **`admin@pucho.ai`** / **`admin@123`**.
@@ -69,13 +69,13 @@ required key set). What each key is:
 - `pucho-order-os-schema.sql` — every table, index, role, grant and row-level-security policy, the built-in roles and the temporary administrator,
   **no data**. Idempotent, one transaction; a loader that cannot create roles gets notices, not errors — **read them**: without the
   `app` role the per-person row-level policies are not created; ask the database owner to create `app` and `studio_reader` and load it again.
-- `pucho-order-os-DEMO-ONLY-db.sql` — the same schema plus 93 demo rows, **rows only — no demo logins**. **Demo or staging only — never a client's
+- `pucho-order-os-DEMO-ONLY-db.sql` — the same schema plus 108 demo rows, **rows only — no demo logins**. **Demo or staging only — never a client's
   production database.** Sign in with the temporary administrator (first step above).
 
 **Flow files.** The 2 Studio workflows (schemaVersion 7), named `Pucho Order OS - <FLOW>` in Studio.
 - Called by the app (1): `Pucho Order OS - DELIVERY.json` — they read `app_url`, `inbound_token` and `company_name` from every call, so a change in Settings reaches them at once.
 - With the values written in (1): `Pucho Order OS - SEED_DATA.json` — `inbound_token` = the env file's, `company_name` = `COMPANY_NAME`. After a change in Settings, rebuild and re-import these (Settings lists them).
-- Still to set in Studio: `SET_IN_STUDIO_APP_URL`, `SET_IN_STUDIO_TEMPLATE_ID_DELIVER`, `SET_IN_STUDIO_WHATSAPP_ACCOUNT_ID` (each flow's CHECKLIST says where), and attach the connections.
+- Still to set in Studio: `SET_IN_STUDIO_APP_URL`, `SET_IN_STUDIO_TELEGRAM_OWNER_CHAT_ID` (each flow's CHECKLIST says where), and attach the connections.
 - `Pucho Order OS - SEED_DATA.json` (every OS): the owner's seed load — an administrator clicks **Allow a seed load** in Settings for a one-time key (30 minutes, one load); the owner sends the `.sql` file and the key to this flow (its CHECKLIST says how); the app runs the file in one transaction and the reply is its report.
 
 **Client documents** (`deploy/docs/`, not uploaded to the portal — hand them to the client): `README.md`, `pucho-order-os-user-guide.pdf`

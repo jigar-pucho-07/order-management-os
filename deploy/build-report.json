@@ -1,11 +1,11 @@
 {
   "os": "pucho-order-os",
-  "built": "2026-11-30T16:03:19",
+  "built": "2026-12-01T13:43:16",
   "checks": {
     "typecheck": "pass",
     "zip": {
-      "files": 181,
-      "mb": 0.77,
+      "files": 184,
+      "mb": 0.79,
       "no_env": true,
       "no_build_output": true,
       "dockerfile_expose_80": true,
@@ -33,7 +33,7 @@
     "db": {
       "schema": "pucho-order-os-schema.sql",
       "demo": "pucho-order-os-DEMO-ONLY-db.sql",
-      "demo_rows": 93,
+      "demo_rows": 108,
       "demo_logins": 0,
       "temporary_admin": true,
       "rls_statements": 0
@@ -58,8 +58,7 @@
       "app_url_filled": false,
       "still_set_in_studio": {
         "Pucho Order OS - DELIVERY.json": [
-          "SET_IN_STUDIO_TEMPLATE_ID_DELIVER",
-          "SET_IN_STUDIO_WHATSAPP_ACCOUNT_ID"
+          "SET_IN_STUDIO_TELEGRAM_OWNER_CHAT_ID"
         ],
         "Pucho Order OS - SEED_DATA.json": [
           "SET_IN_STUDIO_APP_URL"
