@@ -7,8 +7,21 @@ right after** (the tests fail on the old shape).
 
 **Failure model (new Pucho Studio).** No step has *Continue on failure* on (the new Studio draws it as a Success / Failure split whose
 Failure side is empty and ends the run). Every http step has *Failure mode = Continue on all errors* (`failureMode: continue_all`,
-`stopFlow: false`): any status is the step's output `{status, headers, body}` and the routers read it. WhatsApp sends are the last steps of
+`stopFlow: false`): any status is the step's output `{status, headers, body}` and the routers read it. Telegram sends are the last steps of
 each path. Check both on import (each CHECKLIST, section "Failure handling").
+
+**Channels (owner decision, 1 Dec 2026).** The confirmation call is the **Pucho AI Calling Agent** (`@puchoaistudio/tool-ai-voice-call`
+^2.4.4 `voiceCall`, connectionDetails `{name, phone_number, order_id, call_id, items_summary, total_amount, language, callback_webhook}`) and
+every message is **Telegram** (`@puchoaistudio/tool-telegram-bot` ^2.0.1 `send_text_message`, format **HTML**, every record value escaped in
+CODE) to **two group chats** whose ids are flow constants (`telegram_owner_chat_id`, `telegram_kitchen_chat_id`). The team table is no longer
+read for alert recipients. Both alerts or none: a placeholder / empty chat id means no alert and a Warning activity row naming it. Neither
+piece has a failure-as-data option, so they are ordered: before the call only the order (New) is written — a failed call ends the run with
+the order visible on the Overview as *Awaiting confirmation*; Telegram sends are last — a failed send only skips the later sends.
+
+**DELIVERY: what Review_Sent means now.** The flow sends **no message to the customer** (Telegram cannot reach a phone number). After the
+app accepts Delivered, the owner group gets *"Order <Order_ID> delivered by <Delivered_By> — please ask <Customer_Name> (<phone>) for a
+review: <review_link>"*. **`Review_Sent = Yes` means the review request was handed to the owner** — it turns Yes only after that Telegram
+note succeeded; if the note fails (or the owner chat id is not set) the order is Delivered and Review_Sent stays No.
 
 ORDER_INTAKE and CALL_RESULT are **not** in `os.yaml`'s `flows:`. They are built by `tools/build_order_flows.py` from
 `app/src/custom/flows/order-flow-lib.js` and tested by `tests/order_flows.test.mjs`. Because the app does not know them:
@@ -18,13 +31,12 @@ Settings does not list them among the flows holding the token, `build_deploy.py`
 
 | Flow | Who calls it | How the caller is authenticated | What it may write through `/api/data` |
 |---|---|---|---|
-| ORDER_INTAKE | Website server, Zomato, Swiggy (one webhook URL) | per-channel shared key: header `X-Order-Key` (or body `key`) = constant `intake_keys.<channel>`; a placeholder key is closed | GET team · POST orders, calls, activity · PATCH orders |
-| CALL_RESULT | the Sarvam bridge | signed callback URL `?ch=<Channel>&ref=<Channel_Order_Ref>&t=<HMAC-SHA256(callback_secret, "Channel\|ref")>`, checked before any read and bound to the order it moves | GET team, orders · PATCH orders, calls · POST activity |
+| ORDER_INTAKE | Website server, Zomato, Swiggy (one webhook URL) | per-channel shared key: header `X-Order-Key` (or body `key`) = constant `intake_keys.<channel>`; a placeholder key is closed | POST orders, calls, activity · PATCH orders |
+| CALL_RESULT | the Pucho AI Calling Agent (posts to the `callback_webhook` it was given) | signed callback URL `?ch=<Channel>&ref=<Channel_Order_Ref>&t=<HMAC-SHA256(callback_secret, "Channel\|ref")>`, checked before any read and bound to the order it moves | GET orders · PATCH orders, calls · POST activity |
 
 A wrong or missing key / token → `401 {ok: false, error: "unauthorised"}`. The http steps that would reach the app then carry
 **no** inbound token (the app answers 403), so nothing is written (ORDER_INTAKE) or read and written (CALL_RESULT).
-ORDER_INTAKE reads the team table before the key check (the recipients are picked in the same CODE step and the 14-step budget
-leaves no room for a separate gate); nothing it read leaves Studio.
+ORDER_INTAKE reads nothing before the key check (the team read is gone: alert recipients are the two Telegram group chat constants).
 
 ## Secrets to set (Studio → each flow's `step_constants`; never in `workflows/`, never in git)
 
@@ -32,9 +44,11 @@ leaves no room for a separate gate); nothing it read leaves Studio.
 |---|---|---|---|
 | `inbound_token` | both | the flow's **own** token: the value of `INBOUND_TOKEN_ORDER_INTAKE` / `INBOUND_TOKEN_CALL_RESULT` | the app's environment (one variable per flow) |
 | `intake_keys.website` / `.zomato` / `.swiggy` | ORDER_INTAKE | 32+ random characters each (`openssl rand -hex 32`) | the website's **server** config; the Zomato / Swiggy integration (or the relay that adds the header) |
-| `callback_secret` | both — **same** value | 32+ random characters | nowhere else (the bridge only ever sees signed URLs) |
-| `sarvam_bridge_token` | ORDER_INTAKE | the bridge's Bearer token | the bridge operator |
-| `sarvam_bridge_url`, `callback_url`, `app_url`, `whatsapp_account_id` | as listed in the checklists | not secret | — |
+| `callback_secret` | both — **same** value | 32+ random characters | nowhere else (the AI Calling Agent only ever sees signed URLs) |
+| `telegram_owner_chat_id`, `telegram_kitchen_chat_id` | both (DELIVERY: the owner chat id in its constants CODE) | the two group chat ids (`-100…`) | the Telegram groups; the bot must be a member |
+| `callback_url`, `app_url` | as listed in the checklists | not secret | — |
+
+Connections picked in Studio (portable `""` in the JSON): the **Telegram bot** in every Telegram step's auth box; the **Pucho AI Calling Agent** in `step_voice_call` / `step_voice_call_na` (its prompt is the confirmation script, and it must POST `{order_id, confirmed, transcript?, duration?}` to `callback_webhook` exactly as received).
 
 ## Per-flow inbound tokens (SA-07)
 
@@ -61,11 +75,12 @@ allowlist — any accepted token opens every entity. Keep the Studio workspace s
 ## URLs
 
 - ORDER_INTAKE: its Studio webhook URL (+ `/sync`) → given to each channel together with that channel's key only.
-- CALL_RESULT: its Studio webhook URL + `/sync` → ORDER_INTAKE's `callback_url` constant (ORDER_INTAKE appends the signed query).
+- CALL_RESULT: its Studio webhook URL + `/sync` → ORDER_INTAKE's `callback_url` constant (ORDER_INTAKE appends the signed query and hands it to the AI Calling Agent as `callback_webhook`).
 - Both flows call `app_url` + `/api/data/<entity>`.
 
 ## Tests
 
 `node --test tests/order_flows.test.mjs` (all three flows run by the kit's `flow_sim` against a fake app that answers like the real one —
-`{status, body}` for a continue_all http step, a thrown failure otherwise — plus structural checks: no continueOnFailure, continue_all on
-every http step, every path ends in a Return) · `python tools/build_order_flows.py` (rebuild + `validate_flow --contract` + a mutation that must be caught).
+`{status, body}` for a continue_all http step, a thrown failure otherwise; fakes for Telegram send_text_message and AI voiceCall that
+record what was sent and can throw — plus structural checks: no continueOnFailure, continue_all on every http step, every Telegram step
+format HTML, no pucho-whatsapp / Sarvam left, every path ends in a Return) · `python tools/build_order_flows.py` (rebuild + `validate_flow --contract` + a mutation that must be caught).

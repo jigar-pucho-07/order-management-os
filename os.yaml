@@ -1,12 +1,14 @@
 # os.yaml — Pucho Order OS (product mode). Sources: ../Order Management System.json (n8n) + ../order_management_crm.html
 # ("THE PASS — Operations Console"). Demo business invented: Spice Route Kitchen, Baner, Pune.
 # Shape: one portal, sidebar; owner (admin) sees everything; kitchen and delivery land on their own queue.
-# Automation split (rule zero): order intake (3 channels → normalise → write → WhatsApp owner + kitchen → Sarvam call) and the
-# Sarvam call result (confirmed → kitchen / not → owner) are external-webhook pipelines built by tools/build_order_flows.py
-# (method/ai-pipeline.md custom path) — no AI step in either: every field mapping is code. The review WhatsApp on delivery is a
-# plain os.yaml action (DELIVERY.deliver). Manual confirm / cancel (Owner only), tasks and team are the app's own writes (direct).
+# Automation split (rule zero): order intake (3 channels → normalise → write → Pucho AI Calling Agent call → Telegram kitchen + owner
+# groups) and the call result (confirmed → kitchen group / not → owner group) are external-webhook pipelines built by
+# tools/build_order_flows.py (method/ai-pipeline.md custom path) — every field mapping is code; the only AI is the calling agent that
+# phones the customer. On delivery (DELIVERY.deliver, also built by tools/build_order_flows.py since 30 Nov 2026) the owner's Telegram
+# group is asked to request the customer's review (owner decision 1 Dec 2026: Telegram replaces WhatsApp; the flow cannot reach the
+# customer). The entity / page / action labels below that still say WhatsApp are unchanged UI text (not re-scaffolded). Manual confirm / cancel (Owner only), tasks and team are the app's own writes (direct).
 # Security round 1 (docs/security-fixes.md): Mark ready is the flow action DELIVERY.ready (SA-04 — Kitchen holds no direct patch of
-# orders); the review WhatsApp's recipient is looked up from the stored order and its words come from the record (SA-03).
+# orders); the customer's name and number in the owner's review note are looked up from the stored order (SA-03).
 os:
   name: Pucho Order OS
   slug: pucho-order-os
@@ -397,13 +399,14 @@ pages:
 
 rules_in_code:
   - { text: "ORDER_INTAKE (custom pipeline, tools/build_order_flows.py): one webhook per channel posts into one flow; a CODE node normalises the Website / Zomato / Swiggy payload (the n8n's three Code nodes, field paths ASSUMED for Zomato and Swiggy) into the order fields; the order is written through /api/data (idempotent on Channel + Channel_Order_Ref)", covers: [R1, R2, R3] }
-  - { text: "ORDER_INTAKE: the WhatsApp texts to the owner and kitchen are fixed templates filled in CODE from the order; recipients are the team rows with Role Owner / Kitchen, Active Yes and Order_Alerts Yes", covers: [R4, R5] }
-  - { text: "ORDER_INTAKE: the Sarvam bridge is asked to call the customer (order id, name, phone, items, total, language hi-IN, callback URL); a calls row Requested is written and the order moves to Calling; every step's result is summarised into one activity row (Error when a send or the bridge failed)", covers: [R6, R17] }
-  - { text: "CALL_RESULT (custom pipeline): the bridge posts order_id + confirmed (boolean) + transcript; confirmed → order Confirmed - Preparing with Confirmed_At, call Confirmed, kitchen WhatsApp 'Start preparing'; not confirmed → order Cancelled - Not Confirmed with the reason, call Not Confirmed, owner WhatsApp; an activity row either way", covers: [R7, R8, R13, R17] }
+  - { text: "ORDER_INTAKE: the Telegram texts (format HTML, every value escaped) to the owner and kitchen are fixed templates filled in CODE from the order; recipients are two Telegram group chats set as flow constants (telegram_owner_chat_id, telegram_kitchen_chat_id) — both or none, the team table is not read", covers: [R4, R5] }
+  - { text: "ORDER_INTAKE: the Pucho AI Calling Agent (tool-ai-voice-call voiceCall) is asked to call the customer (name, E.164 phone, order id, call id, items, total, language hi-IN, signed callback_webhook); then a calls row Requested is written, the order moves to Calling and one activity row summarises what happened — before the Telegram sends. A failed call ends the run with the order saved as New", covers: [R6, R17] }
+  - { text: "CALL_RESULT (custom pipeline): the AI Calling Agent posts order_id + confirmed (boolean) + transcript? + duration? to the signed callback_webhook; confirmed → order Confirmed - Preparing with Confirmed_At, call Confirmed, kitchen group Telegram 'Start preparing'; not confirmed → order Cancelled - Not Confirmed with the reason, call Not Confirmed, owner group Telegram; an activity row either way", covers: [R7, R8, R13, R17] }
   - { text: "Stage machine on orders: New → Calling → Confirmed - Preparing → Ready → Delivered; cancel only before Ready; Delivered needs Delivered_By; Cancelled needs Cancel_Reason", covers: [R9, R10, R18] }
 
 not_in_v1:
   - "Live Zomato and Swiggy partner APIs — the payload shape needs signed partner access (gap G1); v1 normalises the n8n's assumed shape"
-  - "Telegram error alerts — replaced by the Activity page and the bell (R17)"
+  - "Telegram error alerts — replaced by the Activity page and the bell (R17); Telegram now carries only the order alerts and the owner's review note"
+  - "Messaging the customer on delivery — Telegram cannot reach a phone number; the owner group is asked to request the review instead (Review_Sent Yes = handed to the owner)"
   - "Google Sheet order log — the OS's own database is the order register"
   - "Menu, inventory, payments, rider tracking, multi-outlet"
