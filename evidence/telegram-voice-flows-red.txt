@@ -1,0 +1,785 @@
+(node:3836) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/app/src/custom/flows/order-flow-lib.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order Management OS\pucho-order-os\app\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ detectChannel: body.channel, ?channel=, then the payload shape (2.1628ms)
+✔ normaliseOrder reproduces the n8n Code nodes (Website, Zomato ASSUMED, Swiggy ASSUMED) (2.9052ms)
+✔ orderRow maps to the orders columns: Channel, Channel_Order_Ref, Total_INR, Status New, Order_ID left to the app (1.6148ms)
+✔ normalisePhone and toAmount (0.4519ms)
+✖ esc HTML-escapes & < > (Telegram HTML mode); alertChats: both chat ids or none, a placeholder counts as missing (0.7523ms)
+✖ texts keep the n8n wording, as Telegram HTML with every record value escaped (1.7839ms)
+✔ stepOk / rowsOf read the continue_all shape {status, headers, body}: 2xx is success, anything else is data, not rows (0.699ms)
+✖ intakeOutcome: written AFTER the call and BEFORE the Telegram sends; request id recorded when present; no-call reason; missing chat id (3.1909ms)
+✖ callResult: order_id required, confirmed boolean or "true"/"yes", malformed never cancels; Telegram text + chat prepared before the send (1.3647ms)
+✖ ORDER_INTAKE logged + call — website: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (8.0829ms)
+✖ ORDER_INTAKE logged + call — zomato: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (5.083ms)
+✖ ORDER_INTAKE logged + call — swiggy: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (3.9972ms)
+✖ ORDER_INTAKE: customer / item text is HTML-escaped in the Telegram message (no markup injection) (3.6631ms)
+✖ ORDER_INTAKE logged, no call (not an Indian mobile): no voiceCall, call Failed, order stays New, Warning, alerts still sent (3.601ms)
+✖ ORDER_INTAKE logged, no call (callback secret unset): no voiceCall, call Failed, order stays New, Warning, alerts still sent (4.9093ms)
+✖ ORDER_INTAKE kitchen chat id still a placeholder → both-or-none: no Telegram at all, Warning names telegram_kitchen_chat_id (18.803ms)
+✖ ORDER_INTAKE owner chat id still a placeholder → both-or-none: no Telegram at all, Warning names telegram_owner_chat_id (11.9232ms)
+✖ ORDER_INTAKE no call AND no chat ids → order, call Failed, activity, Return (nothing sent) (13.4427ms)
+✖ ORDER_INTAKE duplicate: a retry is a 409 from the app (an answer, not a failure) → Return ok duplicate, nothing re-sent, no second call (3.8941ms)
+✖ ORDER_INTAKE unauthorised (bad key): the insert carries NO token, the app answers 403, the router reaches Return 401 (3.7912ms)
+✖ ORDER_INTAKE invalid (no items) → Return 400 with the reason, nothing written, sent or called (3.7643ms)
+✖ ORDER_INTAKE refused 403: the app answers 403 → activity Error → Return refused with the status; nothing sent, no call (3.6089ms)
+✖ ORDER_INTAKE refused 500: the app answers 500 → activity Error → Return refused with the status; nothing sent, no call (3.5987ms)
+✖ ORDER_INTAKE voiceCall throws ⇒ the run stops there: order saved as New, NOTHING else written or sent (no call row, no activity) (3.8989ms)
+✖ ORDER_INTAKE Telegram kitchen throws ⇒ the run stops there, but order, call, Calling and activity were already written; owner not sent (3.8054ms)
+✖ ORDER_INTAKE Telegram owner throws ⇒ kitchen already told; everything else saved (3.4299ms)
+✖ CALL_RESULT confirmed — order patch, call patch, activity, THEN the kitchen Telegram, Return (10.3114ms)
+✖ CALL_RESULT not confirmed ("false") — order cancelled with the reason, call Not Confirmed, activity Warning, owner Telegram LAST (10.2106ms)
+✖ CALL_RESULT confirmed but the kitchen chat id is a placeholder → no send, activity Error, Return telegram not sent (12.4039ms)
+✖ CALL_RESULT invalid body (no order_id) — 400, nothing written or sent (6.8057ms)
+✖ CALL_RESULT patch refused (400, the stage machine) ⇒ activity Error → Return 422 with the status; call row untouched, nothing sent (7.2755ms)
+✖ CALL_RESULT kitchen Telegram throws after the activity ⇒ order, call and activity already saved; the run stops at the send (7.2236ms)
+✖ CALL_RESULT owner Telegram throws after the activity ⇒ order, call and activity already saved; the run stops at the send (8.5035ms)
+✖ end to end: the order_id + signed callback_webhook the AI Calling Agent received are what CALL_RESULT applies (3.2878ms)
+✖ CALL_RESULT stale: ignores a late "not confirmed" after a manual confirm — order untouched, nothing sent, call row updated, Warning, outcome stale (10.9204ms)
+✖ CALL_RESULT stale: ignores a duplicate "confirmed" — order untouched, nothing sent, call row updated, Warning, outcome stale (8.2694ms)
+✖ CALL_RESULT stale: ignores a late "confirmed" on a Ready order — order untouched, nothing sent, call row updated, Warning, outcome stale (7.7899ms)
+ℹ Error: A resource generated asynchronous activity after the test ended. This activity created the error "TypeError: L.deliveryNoteText is not a function" which triggered an uncaughtException event, caught by the test runner.
+ℹ tests 37
+ℹ suites 0
+ℹ pass 5
+ℹ fail 32
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 452.8758
+
+✖ failing tests:
+
+test at tests\order_flows.test.mjs:167:1
+✖ esc HTML-escapes & < > (Telegram HTML mode); alertChats: both chat ids or none, a placeholder counts as missing (0.7523ms)
+  TypeError [Error]: L.esc is not a function
+      at TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:168:18)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\order_flows.test.mjs:177:1
+✖ texts keep the n8n wording, as Telegram HTML with every record value escaped (1.7839ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^<b>New Order Received<\/b>\nOrder ID: ORD-2026-0001 \(ref WEB-1\)\nSource: Website\n[\s\S]*Total: Rs 10\n[\s\S]*\n\nCalling customer now for order confirmation\.$/. Input:
+  
+  'New Order Received\n' +
+    'Order ID: ORD-2026-0001 (ref WEB-1)\n' +
+    'Source: Website\n' +
+    'Customer: A <b>&</b> (+919800000000)\n' +
+    'Items: 1x X<script>\n' +
+    'Total: Rs 10\n' +
+    'Address: Addr\n' +
+    '\n' +
+    'Calling customer now for order confirmation.'
+  
+      at TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:180:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'New Order Received\nOrder ID: ORD-2026-0001 (ref WEB-1)\nSource: Website\nCustomer: A <b>&</b> (+919800000000)\nItems: 1x X<script>\nTotal: Rs 10\nAddress: Addr\n\nCalling customer now for order confirmation.',
+    expected: /^<b>New Order Received<\/b>\nOrder ID: ORD-2026-0001 \(ref WEB-1\)\nSource: Website\n[\s\S]*Total: Rs 10\n[\s\S]*\n\nCalling customer now for order confirmation\.$/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:201:1
+✖ intakeOutcome: written AFTER the call and BEFORE the Telegram sends; request id recorded when present; no-call reason; missing chat id (3.1909ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'Error',
+  +   'Failed',
+  +   'New',
+  -   'Info',
+  -   'Requested',
+  -   'Calling',
+      'CALL-ORD-2026-0007',
+  +   undefined
+  -   'requested'
+    ]
+  
+      at TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:205:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'Error', 'Failed', 'New', 'CALL-ORD-2026-0007', undefined ],
+    expected: [ 'Info', 'Requested', 'Calling', 'CALL-ORD-2026-0007', 'requested' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:219:1
+✖ callResult: order_id required, confirmed boolean or "true"/"yes", malformed never cancels; Telegram text + chat prepared before the send (1.3647ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      true,
+      'Confirmed - Preparing',
+      'T',
+      '',
+      'CALL-ORD-2026-0413',
+      41,
+  +   '',
+  +   'Error'
+  -   '-1002222222222',
+  -   'Info'
+    ]
+  
+      at TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:224:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ true, 'Confirmed - Preparing', 'T', '', 'CALL-ORD-2026-0413', 41, '', 'Error' ],
+    expected: [ true, 'Confirmed - Preparing', 'T', '', 'CALL-ORD-2026-0413', 41, '-1002222222222', 'Info' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:239:3
+✖ ORDER_INTAKE logged + call — website: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (8.0829ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:240:55)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:239:3
+✖ ORDER_INTAKE logged + call — zomato: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (5.083ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:240:55)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:239:3
+✖ ORDER_INTAKE logged + call — swiggy: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (3.9972ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:240:55)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:259:1
+✖ ORDER_INTAKE: customer / item text is HTML-escaped in the Telegram message (no markup injection) (3.6631ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:261:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:270:3
+✖ ORDER_INTAKE logged, no call (not an Indian mobile): no voiceCall, call Failed, order stays New, Warning, alerts still sent (3.601ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:271:47)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:270:3
+✖ ORDER_INTAKE logged, no call (callback secret unset): no voiceCall, call Failed, order stays New, Warning, alerts still sent (4.9093ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:271:47)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:281:3
+✖ ORDER_INTAKE kitchen chat id still a placeholder → both-or-none: no Telegram at all, Warning names telegram_kitchen_chat_id (18.803ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:282:47)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:281:3
+✖ ORDER_INTAKE owner chat id still a placeholder → both-or-none: no Telegram at all, Warning names telegram_owner_chat_id (11.9232ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:282:47)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:291:1
+✖ ORDER_INTAKE no call AND no chat ids → order, call Failed, activity, Return (nothing sent) (13.4427ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:292:40)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:297:1
+✖ ORDER_INTAKE duplicate: a retry is a 409 from the app (an answer, not a failure) → Return ok duplicate, nothing re-sent, no second call (3.8941ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:298:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:305:1
+✖ ORDER_INTAKE unauthorised (bad key): the insert carries NO token, the app answers 403, the router reaches Return 401 (3.7912ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:306:53)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:314:1
+✖ ORDER_INTAKE invalid (no items) → Return 400 with the reason, nothing written, sent or called (3.7643ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:315:53)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:322:3
+✖ ORDER_INTAKE refused 403: the app answers 403 → activity Error → Return refused with the status; nothing sent, no call (3.6089ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:323:77)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:322:3
+✖ ORDER_INTAKE refused 500: the app answers 500 → activity Error → Return refused with the status; nothing sent, no call (3.5987ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:323:77)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:331:1
+✖ ORDER_INTAKE voiceCall throws ⇒ the run stops there: order saved as New, NOTHING else written or sent (no call row, no activity) (3.8989ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^step_voice_call /. Input:
+  
+  'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  
+      at runStops (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:126:69)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:333:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer',
+    expected: /^step_voice_call /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:341:1
+✖ ORDER_INTAKE Telegram kitchen throws ⇒ the run stops there, but order, call, Calling and activity were already written; owner not sent (3.8054ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^step_kitchen_telegram /. Input:
+  
+  'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  
+      at runStops (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:126:69)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:343:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer',
+    expected: /^step_kitchen_telegram /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:350:1
+✖ ORDER_INTAKE Telegram owner throws ⇒ kitchen already told; everything else saved (3.4299ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^step_owner_telegram /. Input:
+  
+  'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  
+      at runStops (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:126:69)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:352:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer',
+    expected: /^step_owner_telegram /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:362:1
+✖ CALL_RESULT confirmed — order patch, call patch, activity, THEN the kitchen Telegram, Return (10.3114ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:363:47)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:376:1
+✖ CALL_RESULT not confirmed ("false") — order cancelled with the reason, call Not Confirmed, activity Warning, owner Telegram LAST (10.2106ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:377:40)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:386:1
+✖ CALL_RESULT confirmed but the kitchen chat id is a placeholder → no send, activity Error, Return telegram not sent (12.4039ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:387:47)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:394:1
+✖ CALL_RESULT invalid body (no order_id) — 400, nothing written or sent (6.8057ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:395:55)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:401:1
+✖ CALL_RESULT patch refused (400, the stage machine) ⇒ activity Error → Return 422 with the status; call row untouched, nothing sent (7.2755ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:402:80)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:410:3
+✖ CALL_RESULT kitchen Telegram throws after the activity ⇒ order, call and activity already saved; the run stops at the send (7.2236ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^step_confirmed_telegram /. Input:
+  
+  'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  
+      at runStops (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:126:69)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:412:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer',
+    expected: /^step_confirmed_telegram /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:410:3
+✖ CALL_RESULT owner Telegram throws after the activity ⇒ order, call and activity already saved; the run stops at the send (8.5035ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^step_cancelled_telegram /. Input:
+  
+  'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  
+      at runStops (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:126:69)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:412:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer',
+    expected: /^step_cancelled_telegram /,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:418:1
+✖ end to end: the order_id + signed callback_webhook the AI Calling Agent received are what CALL_RESULT applies (3.2878ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:419:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:432:3
+✖ CALL_RESULT stale: ignores a late "not confirmed" after a manual confirm — order untouched, nothing sent, call row updated, Warning, outcome stale (10.9204ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:434:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:432:3
+✖ CALL_RESULT stale: ignores a duplicate "confirmed" — order untouched, nothing sent, call row updated, Warning, outcome stale (8.2694ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:434:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\order_flows.test.mjs:432:3
+✖ CALL_RESULT stale: ignores a late "confirmed" on a Ready order — order untouched, nothing sent, call row updated, Warning, outcome stale (7.7899ms)
+  AssertionError [ERR_ASSERTION]: step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer
+  + actual - expected
+  
+  + [
+  +   'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer'
+  + ]
+  - []
+  
+      at run (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:120:56)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/tests/order_flows.test.mjs:434:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'step_team_read (http:send_request): the flows touch only orders, calls, activity (not team) — the flow stops here and the app gets no answer' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

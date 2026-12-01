@@ -9,14 +9,14 @@
   "fire_and_forget": false,
   "allow_pieces": [
     "http",
-    "pucho-whatsapp",
+    "telegram-bot",
     "webhook"
   ],
   "allow_names": [
     "catch_webhook",
     "return_response",
     "send_request",
-    "send_template_message"
+    "send_text_message"
   ],
   "require_capabilities": [
     "receive_DELIVERY=webhook:trigger",
@@ -25,11 +25,11 @@
     "decide=step_decide:code:transform",
     "route=step_router:router:route",
     "answer_unknown=step_unknown_action:webhook:respond",
-    "dispatch_review=step_review_whatsapp:pucho-whatsapp:write",
+    "review_to_owner=step_review_telegram:telegram-bot:write",
     "review_sent=step_review_sent:http:write",
     "answer_delivered=step_deliver_done:webhook:respond",
-    "log_no_number=step_no_number_activity:http:write",
-    "answer_no_number=step_no_number_done:webhook:respond",
+    "log_no_chat=step_no_chat_activity:http:write",
+    "answer_no_chat=step_no_chat_done:webhook:respond",
     "answer_ready=step_ready_done:webhook:respond",
     "log_refused=step_refused_activity:http:write",
     "answer_refused=step_refused_done:webhook:respond"
@@ -39,9 +39,13 @@
     "VERIFY-ON-IMPORT: under continue_all a 4xx / 5xx answer is the step's output {status, headers, body} (run a test that the app refuses and read the step's output); only the value 'continue_none' has been seen in a Studio export",
     "VERIFY-ON-IMPORT: the router operators NUMBER_IS_GREATER_THAN / NUMBER_IS_LESS_THAN on {{step_x['status']}} (2xx = >199 and <300; 409 = >408 and <410) — listed in workflow-rules 1.15, not yet seen in an export (exports show only TEXT_* operators)",
     "a request with NO HTTP answer at all (DNS failure, timeout) may still fail the step under continue_all and end the run",
-    "pucho-whatsapp send_template_message failure: the step fails and the run ends — the order is Delivered, Review_Sent stays No, the app gets no answer",
+    "VERIFY-ON-IMPORT: each Telegram step (tool-telegram-bot send_text_message, format HTML): attach the Telegram bot connection in its auth box (portable \"\" in the JSON); the bot must be a MEMBER of both group chats; re-check chat_id / message after the connection is picked",
+    "VERIFY-ON-IMPORT: telegram_owner_chat_id / telegram_kitchen_chat_id are the GROUP chat ids (usually -100…); send one test message per group",
+    "telegram send_text_message failure (bad chat id, bot not in the group, Telegram down): the step fails and the run ends — no failure-as-data option exists (custom_api_call's failsafe would put the bot token in the URL: not used). By design the sends are the last steps",
+    "the owner Telegram note fails: the run ends — the order is Delivered, Review_Sent stays No, the app gets no answer",
+    "Review_Sent Yes now means: the review request was handed to the owner on Telegram (the customer is not messaged by the flow)",
     "the ready patch sends Delivered_At / Delivered_By blank and Review_Sent No (one patch step, named fields): the app stores a blank date as empty",
     "a refusal answers HTTP 200 {ok: false, error, status, reason}: the app's flows.ts drops the body of a non-2xx answer, so the reason would not reach the person"
   ],
-  "note": "Stricter than build_flows' generic contract: every write, send and http call is pinned to its step (outcome=node:tool:capability). Every http step: failureMode continue_all, stopFlow false; no step continues on failure (tests/order_flows.test.mjs checks it)."
+  "note": "Stricter than build_flows' generic contract: every write, send, call and http request is pinned to its step (outcome=node:tool:capability). Every http step: failureMode continue_all, stopFlow false; no step continues on failure; every Telegram step format HTML (tests/order_flows.test.mjs checks it)."
 }

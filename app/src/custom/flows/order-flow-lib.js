@@ -1,6 +1,6 @@
 // order-flow-lib.js — the rules of the three custom flows ORDER_INTAKE, CALL_RESULT and DELIVERY (method/ai-pipeline.md, the custom flow path).
 // Plain JS, no imports, no I/O: tools/build_order_flows.py copies this file verbatim (between the lib-start and lib-end markers) into every
-// CODE step that needs it, and tests/order_flows.test.mjs tests it directly. Rule zero: no AI anywhere — every mapping is code.
+// CODE step that needs it, and tests/order_flows.test.mjs tests it directly. Rule zero: every mapping is code (the only AI is the Pucho AI Calling Agent the flow asks to phone the customer).
 // Failure model (new Pucho Studio, 30 Nov 2026): no step runs with "continue on failure" (the new Studio draws it as a Success /
 // Failure split with an EMPTY Failure side that ends the run). Every http step uses failureMode 'continue_all' instead: every answer,
 // 4xx / 5xx included, is the step's output {status, headers, body} — stepOk / rowsOf below read that shape (2xx = success).
@@ -16,7 +16,7 @@ const str = (v) => (v === undefined || v === null ? '' : String(v)).trim();
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 // ── security round 1 (docs/security-audit.md SA-01, SA-02, SA-06, SA-12) ──
-/** Caps on caller text (SA-06): a WhatsApp line or an order cell never carries more than this. More than `items` lines, or a body
+/** Caps on caller text (SA-06): a message line or an order cell never carries more than this. More than `items` lines, or a body
  *  over `body` characters, is refused. */
 export const LIMITS = { name: 80, item: 60, items: 30, address: 200, ref: 60, body: 16384 };
 /** Only an Indian mobile number is called (SA-01): +91 / 91 / nothing, then 10 digits starting 6-9. */
@@ -87,7 +87,7 @@ export function hmacSha256Hex(key, message) {
   return hex(sha256Bytes(k.map((b) => b ^ 0x5c).concat(inner)));
 }
 /** SA-02: the per-order callback token. Over Channel|Channel_Order_Ref - unique per order (the app's unique_together) and known
- *  before the app numbers the order, so ORDER_INTAKE needs no extra step between the insert and the bridge call (<= 14 steps). */
+ *  before the app numbers the order, so ORDER_INTAKE needs no extra step between the insert and the voiceCall (<= 14 steps). */
 export function callbackToken(secret, channel, ref) { return hmacSha256Hex(str(secret), `${str(channel)}|${str(ref)}`); }
 
 /** "+91 98220-11245", "09822011245", "919822011245", "9822011245" → "+919822011245"; anything else: "+<digits>" (8–15) or "". */
@@ -164,13 +164,14 @@ const BLANK_ORDER = { Order_ID: '', Placed_At: '', Channel: '', Channel_Order_Re
  *  intake_keys.<channel>; a placeholder key is closed): on a mismatch it returns at once - verdict 'unauthorised', every field blank and
  *  NO inbound token, so the order insert reaches the app without a token (403, nothing written) and the router answers 401. Then the
  *  order must be small, have a phone and items, and (Zomato / Swiggy) the channel's order id - else verdict 'invalid' (400, nothing
- *  written). Only an Indian mobile is called, and only when the callback secret is set: otherwise `bridge_url` is '' (the http step
- *  sends nothing) and `call_note` says why. `callback` is the CALL_RESULT URL signed for this order (SA-02). */
-export function prepareIntake({ body, query, headers, team, teamNote = '', keys, token, bridgeUrl, callbackUrl, callbackSecret, now = Date.now() }) {
+ *  written). The two Telegram group chats come from the flow constants (both or none: `alerts`). Only an Indian mobile is called, and
+ *  only when the callback secret is set: otherwise `callable` is 'no' and `call_note` says why. `callback` is the CALL_RESULT URL
+ *  signed for this order (SA-02) - the AI Calling Agent's callback_webhook. */
+export function prepareIntake({ body, query, headers, keys, token, ownerChat, kitchenChat, callbackUrl, callbackSecret, now = Date.now() }) {
   const channel = detectChannel(body, query);
   const expected = str(obj(keys)[channel.toLowerCase()]); const given = headerOf(headers, 'x-order-key') || str(obj(body).key);
   const out = (verdict, error, row = {}, extra = {}) => ({ verdict, error, ...BLANK_ORDER, ...row, inbound_token: verdict === 'ok' ? str(token) : '',
-    owner_to: '', kitchen_to: '', alerts: 'no', alert_note: '', summary: '', callable: 'no', call_note: '', bridge_url: '', callback: '', ...extra });
+    owner_chat: '', kitchen_chat: '', alerts: 'no', alert_note: '', summary: '', callable: 'no', call_note: '', callback: '', ...extra });
   if (!configured(expected) || !safeEqual(given, expected)) return out('unauthorised', 'unauthorised');
   let size = Infinity; try { size = JSON.stringify(body ?? {}).length; } catch { /* unserialisable: refused */ }
   if (size > LIMITS.body) return out('invalid', `order body too large (over ${LIMITS.body} characters)`);
@@ -178,38 +179,36 @@ export function prepareIntake({ body, query, headers, team, teamNote = '', keys,
   const error = !row.Customer_Phone ? 'customer phone is required' : !count ? 'items are required' : count > LIMITS.items ? `more than ${LIMITS.items} items`
     : channel !== 'Website' && !channelRef(channel, body) ? `the ${channel} order id is required` : '';
   if (error) return out('invalid', error);
-  const owner = recipient(team, 'Owner'), kitchen = recipient(team, 'Kitchen');
-  // both alerts or none: a send with an empty `to` fails, and a failed send now ends the run (the sends are the LAST steps)
-  const missing = [kitchen.to ? '' : 'Kitchen', owner.to ? '' : 'Owner'].filter(Boolean);
-  const alert_note = missing.length ? `no active ${missing.join(' / ')} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}` : '';
   const call_note = !INDIAN_MOBILE.test(row.Customer_Phone) ? 'the phone is not an Indian mobile number'
     : !configured(callbackSecret) ? 'callback_secret is not set in the flow constants' : '';
   const base = str(callbackUrl);
   const callback = `${base}${base.includes('?') ? '&' : '?'}ch=${encodeURIComponent(row.Channel)}&ref=${encodeURIComponent(row.Channel_Order_Ref)}&t=${callbackToken(callbackSecret, row.Channel, row.Channel_Order_Ref)}`;
   const summaryText = `${row.Channel} ${row.Channel_Order_Ref} · ${row.Customer_Name || 'no name'} · ${row.Customer_Phone} · Rs ${row.Total_INR}`;
-  return out('ok', '', row, { owner_to: owner.to, kitchen_to: kitchen.to, alerts: missing.length ? 'no' : 'yes', alert_note, summary: summaryText, callable: call_note ? 'no' : 'yes', call_note,
-    bridge_url: call_note ? '' : str(bridgeUrl), callback: call_note ? '' : callback });
+  return out('ok', '', row, { ...alertChats(ownerChat, kitchenChat), summary: summaryText, callable: call_note ? 'no' : 'yes', call_note, callback: call_note ? '' : callback });
 }
 
-/** Team rows (GET /api/data/team) → the alert recipient for a role: Active Yes, Order_Alerts Yes, a WhatsApp number. First match wins. */
-export function recipient(team, role) {
-  const rows = (Array.isArray(team) ? team : []).map(obj).filter((r) => str(r.Role).toLowerCase() === role.toLowerCase()
-    && str(r.Active).toLowerCase() === 'yes' && str(r.Order_Alerts).toLowerCase() === 'yes' && normalisePhone(r.WhatsApp));
-  return { to: rows.length ? normalisePhone(rows[0].WhatsApp) : '', name: rows.length ? str(rows[0].Name) : '', count: rows.length };
+/** A Telegram chat id counts only when someone set it: not empty and not a SET_IN_STUDIO_* placeholder. */
+export function chatSet(v) { const s = str(v); return !!s && !/^SET_IN_STUDIO/i.test(s); }
+/** The two alert group chats (flow constants telegram_owner_chat_id / telegram_kitchen_chat_id). Both or none (owner decision): one
+ *  missing means no alert at all, and `alert_note` names the missing constant(s) for the Warning activity row. */
+export function alertChats(owner, kitchen) {
+  const missing = [chatSet(kitchen) ? '' : 'telegram_kitchen_chat_id', chatSet(owner) ? '' : 'telegram_owner_chat_id'].filter(Boolean);
+  return { owner_chat: chatSet(owner) ? str(owner) : '', kitchen_chat: chatSet(kitchen) ? str(kitchen) : '', alerts: missing.length ? 'no' : 'yes',
+    alert_note: missing.length ? `${missing.join(' / ')} not set in the flow constants` : '' };
 }
 
 const hasStatus = (o) => !!o && typeof o === 'object' && ('status' in o || 'statusCode' in o);
 const is2xx = (o) => { const n = Number(o.status ?? o.statusCode); return Number.isFinite(n) && n >= 200 && n < 300; };
 /** The rows of an http answer {status, headers, body} (failureMode continue_all): the app answers GET / POST / PATCH with an array
- *  (POST with skip_invalid: {rows}). A non-2xx answer has NO rows - its body is an error, never data (a failed team read = no
- *  recipients, a failed orders read = order unknown). */
+ *  (POST with skip_invalid: {rows}). A non-2xx answer has NO rows - its body is an error, never data (a failed
+ *  orders read = order unknown). */
 export function rowsOf(res) {
   if (hasStatus(res) && !is2xx(res)) return [];
   const b = obj(res).body;
   return Array.isArray(b) ? b : Array.isArray(obj(b).rows) ? obj(b).rows : [];
 }
 
-/** Did a step succeed? An http answer (continue_all) succeeded when its status is 2xx; a piece output without a status (pucho-whatsapp)
+/** Did a step succeed? An http answer (continue_all) succeeded when its status is 2xx; a piece output without a status (a piece answer)
  *  succeeded unless it carries error / errorMessage / success false. No answer at all is a failure. */
 export function stepOk(out) {
   if (out === undefined || out === null || out === '') return false;
@@ -233,41 +232,53 @@ export function stepError(out) {
  *  of the same call is a 409, never a second row; CALL_RESULT patches it without reading the calls table. */
 export function callIdFor(orderId) { return str(orderId) ? 'CALL-' + str(orderId) : ''; }
 
-// ── WhatsApp texts: the n8n's wording, filled from the row the app wrote (the builder writes the same text into the step's box;
-// tests check the sent text equals these) ──
+// ── Telegram texts (format HTML): the n8n's wording, filled from the row the app wrote. EVERY record value goes through esc() - a
+// customer name or item line can never add markup (<a>, <b> …) to the message. Built here, in CODE; the step's message box only
+// references the result. ──
+/** HTML-escape for Telegram's HTML parse mode: & < > (quotes are safe outside attributes). */
+export function esc(v) { return str(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 export function ownerNewOrderText(r) {
-  return `New Order Received\nOrder ID: ${r.Order_ID} (ref ${r.Channel_Order_Ref})\nSource: ${r.Channel}\nCustomer: ${r.Customer_Name} (${r.Customer_Phone})\n`
-    + `Items: ${r.Items_Summary}\nTotal: Rs ${r.Total_INR}\nAddress: ${r.Delivery_Address}\n\nCalling customer now for order confirmation.`;
+  return `<b>New Order Received</b>\nOrder ID: ${esc(r.Order_ID)} (ref ${esc(r.Channel_Order_Ref)})\nSource: ${esc(r.Channel)}\nCustomer: ${esc(r.Customer_Name)} (${esc(r.Customer_Phone)})\n`
+    + `Items: ${esc(r.Items_Summary)}\nTotal: Rs ${esc(r.Total_INR)}\nAddress: ${esc(r.Delivery_Address)}\n\nCalling customer now for order confirmation.`;
 }
 export function kitchenNewOrderText(r) {
-  return `New Order Incoming\nOrder ID: ${r.Order_ID} (ref ${r.Channel_Order_Ref})\nSource: ${r.Channel}\nItems: ${r.Items_Summary}\n\n`
+  return `<b>New Order Incoming</b>\nOrder ID: ${esc(r.Order_ID)} (ref ${esc(r.Channel_Order_Ref)})\nSource: ${esc(r.Channel)}\nItems: ${esc(r.Items_Summary)}\n\n`
     + 'Customer confirmation call in progress — wait for Start Preparing message before cooking.';
 }
-export function kitchenConfirmedText(r) { return `Order Confirmed — Start Preparing Now\nOrder ID: ${r.Order_ID}\nItems: ${r.Items_Summary}`; }
+export function kitchenConfirmedText(r) { return `<b>Order Confirmed — Start Preparing Now</b>\nOrder ID: ${esc(r.Order_ID)}\nItems: ${esc(r.Items_Summary)}`; }
 export function ownerNotConfirmedText(r) {
-  return `Order Not Confirmed by Customer\nOrder ID: ${r.Order_ID}\nCustomer: ${r.Customer_Name}\n\nCustomer did not confirm on the call. Order marked cancelled — please review.`;
+  return `<b>Order Not Confirmed by Customer</b>\nOrder ID: ${esc(r.Order_ID)}\nCustomer: ${esc(r.Customer_Name)}\n\nCustomer did not confirm on the call. Order marked cancelled — please review.`;
+}
+/** DELIVERY: the owner group's note (Telegram cannot reach a customer by phone, so the owner asks for the review). */
+export function deliveryNoteText({ Order_ID, Delivered_By, Customer_Name, phone, review_link }) {
+  return `Order ${esc(Order_ID)} delivered by ${esc(Delivered_By)} — please ask ${esc(Customer_Name)} (${esc(phone)}) for a review: ${esc(review_link)}`;
 }
 
-/** ORDER_INTAKE, after the bridge (or with no call) and BEFORE the WhatsApp sends: what to write next and the one activity row that
- *  says what happened. The sends are the flow's last steps, so the activity says "WhatsApp alerts follow" (a send that then fails ends
- *  the run; everything else is already saved, and a channel retry is a 409 -> duplicate). */
-export function intakeOutcome({ order, bridge, skip = '', alerts = 'yes', alertNote = '' }) {
+/** The request id the AI Calling Agent answered with (UNVERIFIED path apiResponse.data.requestId) - recorded, never depended on. */
+export function requestIdOf(call) { return str(obj(obj(obj(call).apiResponse).data).requestId); }
+/** ORDER_INTAKE, after the voiceCall (or with no call) and BEFORE the Telegram sends: what to write next, the one activity row that
+ *  says what happened, and the two HTML texts. voiceCall has no failure-as-data option: a failed call ends the run BEFORE this step (the
+ *  order stays New, nothing else written); an answer that still carries error / success false counts as Failed. The sends are the
+ *  flow's last steps, so the activity says "Telegram alerts follow". */
+export function intakeOutcome({ order, call, skip = '', alerts = 'yes', alertNote = '' }) {
   const o = obj(order); const ch = str(o.Channel) || 'channel'; const parts = []; const alertsOn = str(alerts) === 'yes';
   let res;
   if (str(skip)) {   // SA-01: no call was asked for (not an Indian mobile / no callback secret) - the order waits for a manual confirm
-    parts.push(`Sarvam bridge: not called - ${str(skip)}`);
-    res = { call_outcome: 'Failed', order_status: 'New', bridge: 'not requested', Level: 'Warning',
+    parts.push(`AI call: not requested - ${str(skip)}`);
+    res = { call_outcome: 'Failed', order_status: 'New', call: 'not requested', Level: 'Warning',
       Event: `New ${ch} order logged - no confirmation call (${str(skip)}); confirm by hand` };
   } else {
-    const ok = stepOk(bridge);
-    parts.push(ok ? `Sarvam bridge: HTTP ${obj(bridge).status ?? 'ok'}` : `Sarvam bridge: failed (${stepError(bridge)})`);
-    res = { call_outcome: ok ? 'Requested' : 'Failed', order_status: ok ? 'Calling' : 'New', bridge: ok ? 'requested' : 'failed', Level: ok ? 'Info' : 'Error',
+    const ok = stepOk(call); const rid = requestIdOf(call);
+    parts.push(ok ? `AI call requested${rid ? ` (request id ${rid})` : ''}` : `AI call failed (${stepError(call)})`);
+    res = { call_outcome: ok ? 'Requested' : 'Failed', order_status: ok ? 'Calling' : 'New', call: ok ? 'requested' : 'failed', Level: ok ? 'Info' : 'Error',
       Event: ok ? `New ${ch} order — confirmation call requested` : `New ${ch} order logged — confirmation call NOT requested; confirm by hand` };
   }
-  parts.push(alertsOn ? 'WhatsApp alerts follow (kitchen, then owner)' : `WhatsApp alerts not sent — ${str(alertNote) || 'no recipients'}`);
+  parts.push(alertsOn ? 'Telegram alerts follow (kitchen, then owner)' : `Telegram alerts not sent — ${str(alertNote) || 'no chat ids'}`);
   if (!alertsOn && res.Level === 'Info') res.Level = 'Warning';
-  return { Call_ID: callIdFor(o.Order_ID), ...res, whatsapp: alertsOn ? 'sent' : 'not sent', Detail: parts.join(' · '), At: new Date().toISOString() };
+  return { Call_ID: callIdFor(o.Order_ID), ...res, telegram: alertsOn ? 'sent' : 'not sent', Detail: parts.join(' · '), At: new Date().toISOString(),
+    kitchen_html: kitchenNewOrderText(o), owner_html: ownerNewOrderText(o) };
 }
+
 
 /** "true" / "yes" / 1 → true · "false" / "no" / 0 → false · anything else → null (refused: a malformed callback never cancels an order). */
 export function toConfirmed(v) {
@@ -278,9 +289,9 @@ export function toConfirmed(v) {
   return null;
 }
 
-/** CALL_RESULT step_verify (SA-02), before any read: the callback URL ORDER_INTAKE gave the bridge carries ?ch=&ref=&t= with
+/** CALL_RESULT step_verify (SA-02), before any read: the callback URL ORDER_INTAKE gave the AI Calling Agent (callback_webhook) carries ?ch=&ref=&t= with
  *  t = callbackToken(callback_secret, ch, ref). Wrong, missing or unconfigured -> verdict 'unauthorised' and NO inbound token, so the
- *  team / orders reads reach the app without one (403, nothing read) and the router answers 401. */
+ *  orders read reaches the app without one (403, nothing read) and the router answers 401. */
 export function verifyCallback({ query, headers, secret, token }) {
   const q = obj(query); const ch = clean(q.ch, 20); const ref = clean(q.ref, LIMITS.ref); const t = (str(q.t) || headerOf(headers, 'x-callback-token')).toLowerCase();
   const ok = configured(secret) && !!ch && !!ref && safeEqual(t, callbackToken(secret, ch, ref));
@@ -291,11 +302,11 @@ export function verifyCallback({ query, headers, secret, token }) {
 export const CALLABLE = ['New', 'Calling'];
 
 /** CALL_RESULT input check: {order_id (OUR Order_ID), confirmed, transcript?, duration?} → the writes, or valid false + error.
- *  `orders` (GET /api/data/orders rows) decides staleness: an order found in any stage but New / Calling is `input: 'stale'` — a
- *  late or duplicate callback that must not patch the order or send anything.
+ *  `chats` = {owner, kitchen}: the Telegram group chat ids (flow constants). `orders` (GET /api/data/orders rows) decides staleness: an
+ *  order found in any stage but New / Calling is `input: 'stale'` — a late or duplicate callback that must not patch the order or send.
  *  SA-20 fail closed: an order NOT found in the read (unknown Order_ID, or the read errored / timed out, so no rows) is
  *  `input: 'unknown'` — never patched, nothing sent; the verified token is bound only to an order that was found and matches ch / ref. */
-export function callResult(body, team, nowIso = new Date().toISOString(), orders = [], auth = undefined, teamNote = '') {
+export function callResult(body, chats = {}, nowIso = new Date().toISOString(), orders = [], auth = undefined) {
   const b = obj(body); const orderId = str(b.order_id || b.Order_ID); const confirmed = toConfirmed(b.confirmed);
   const error = !orderId ? 'order_id is required' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'order_id is not an order id'
     : confirmed === null ? 'confirmed must be true or false' : '';
@@ -308,50 +319,55 @@ export function callResult(body, team, nowIso = new Date().toISOString(), orders
   const unknown = !unverified && !error && !current;
   const denied = unverified || (auth !== undefined && !unknown && !error && (str(current.Channel) !== str(a.ch) || str(current.Channel_Order_Ref) !== str(a.ref)));
   const stale = !error && !!current && !CALLABLE.includes(currentStatus);
-  // the activity row is written BEFORE the WhatsApp (the send is the last step), so its text is decided here
-  const kitchen_to = recipient(team, 'Kitchen').to, owner_to = recipient(team, 'Owner').to;
-  const who = confirmed ? 'kitchen' : 'owner'; const alert_to = confirmed ? kitchen_to : owner_to;
-  const act_event = confirmed ? (alert_to ? 'Customer confirmed — kitchen told to start preparing' : 'Customer confirmed — kitchen NOT alerted (no recipient)')
-    : (alert_to ? 'Customer did not confirm — order cancelled, owner alerted' : 'Customer did not confirm — order cancelled, owner NOT alerted (no recipient)');
-  const act_detail = alert_to ? `WhatsApp ${who} follows` : `WhatsApp ${who}: not sent — no active ${who} with Order_Alerts Yes in Team${str(teamNote) ? ` (${str(teamNote)})` : ''}`;
+  // the activity row is written BEFORE the Telegram (the send is the last step), so its text is decided here
+  const c = obj(chats); const who = confirmed ? 'kitchen' : 'owner'; const chat = confirmed ? c.kitchen : c.owner;
+  const alert_to = chatSet(chat) ? str(chat) : '';
+  const alert_html = current ? (confirmed ? kitchenConfirmedText(current) : ownerNotConfirmedText(current)) : '';
+  const act_event = confirmed ? (alert_to ? 'Customer confirmed — kitchen told to start preparing' : 'Customer confirmed — kitchen NOT alerted (no chat id)')
+    : (alert_to ? 'Customer did not confirm — order cancelled, owner alerted' : 'Customer did not confirm — order cancelled, owner NOT alerted (no chat id)');
+  const act_detail = alert_to ? `Telegram ${who} follows` : `Telegram ${who}: not sent — telegram_${who}_chat_id not set in the flow constants`;
   return { valid: !error && !denied && !unknown, error: error || (unknown ? 'unknown order' : ''),
     input: denied ? 'unauthorised' : error ? 'invalid' : unknown ? 'unknown' : stale ? 'stale' : 'valid', current_status: currentStatus,
     unknown_detail: `The call result (confirmed: ${confirmed}) names order ${orderId}, which the orders read did not return (unknown Order_ID, or the read failed) — order not changed, call row not changed, nothing sent.`,
     stale_event: `Late call result ignored — order already ${currentStatus}`,
-    stale_detail: `The bridge reported confirmed: ${confirmed} for ${orderId}, but the order is ${currentStatus} — order not changed, nothing sent; call row updated.`, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',
+    stale_detail: `The AI Calling Agent reported confirmed: ${confirmed} for ${orderId}, but the order is ${currentStatus} — order not changed, nothing sent; call row updated.`, order_id: orderId, Call_ID: callIdFor(orderId), outcome: confirmed ? 'Confirmed' : 'Not Confirmed',
     Status: confirmed ? 'Confirmed - Preparing' : 'Cancelled - Not Confirmed', Confirmed_At: confirmed ? nowIso : '', Cancel_Reason: confirmed ? '' : CANCEL_REASON,
     Transcript: str(b.transcript).slice(0, 20000), Duration_Sec: Number.isFinite(dur) && dur >= 0 ? Math.round(dur) : '', Completed_At: nowIso,
-    kitchen_to, owner_to, alert_to, act_event, act_detail, act_level: !alert_to ? 'Error' : confirmed ? 'Info' : 'Warning',
+    alert_to, alert_html, act_event, act_detail, act_level: !alert_to ? 'Error' : confirmed ? 'Info' : 'Warning',
     unapplied: `The call result (confirmed: ${confirmed}) could not be applied to order ${orderId || '?'} — the app refused the order update. Nothing was sent; the call row was not changed.` };
 }
 
 // ── DELIVERY (called by the app: Mark ready / Mark delivered; payload {action, Order_ID, To?, Delivered_By?} + app_url, inbound_token,
-// company_name set by the app). The order is saved FIRST; the review template goes out only after the app accepted Delivered, and
-// Review_Sent becomes Yes only after the send succeeded (SA-03 remainder: never "send before save"). ──
+// company_name set by the app). The order is saved FIRST; the owner group's Telegram review note goes out only after the app accepted
+// Delivered, and Review_Sent becomes Yes only after that send succeeded — meaning "the review request was handed to the owner"
+// (Telegram cannot reach a customer by phone). SA-03 remainder: never "send before save". ──
 export const DELIVERY_ACTIONS = ['deliver', 'ready'];
-export const REVIEW_TEMPLATE = 'order_review_request';
-/** DELIVERY step_constants: the call's app_url / token / company, the action's order patch, the template variables, the E.164 number.
+/** DELIVERY step_constants: the call's app_url / token / company, the action's order patch, the owner chat, the E.164 number.
  *  An unknown action or a missing Order_ID -> verdict not 'ok' and NO token for the patch (the app answers 403, nothing written). The
  *  patch always names the same four fields (named fields under body.data): for `ready` the delivery columns are blank (stored as
  *  empty / null - they are empty at that stage) and Review_Sent stays No. */
-export function deliveryPrepare({ body, appUrl, token, companyName, reviewLink, nowIso = new Date().toISOString() }) {
+export function deliveryPrepare({ body, appUrl, token, companyName, reviewLink, ownerChat, nowIso = new Date().toISOString() }) {
   const b = obj(body); const action = str(b.action).toLowerCase(); const orderId = str(b.Order_ID); const deliver = action === 'deliver';
   const verdict = !DELIVERY_ACTIONS.includes(action) ? 'unknown_action' : !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,59}$/.test(orderId) ? 'invalid' : 'ok';
   return { verdict, action, error: verdict === 'unknown_action' ? 'unknown action' : verdict === 'invalid' ? 'Order_ID is required' : '',
     flow: 'DELIVERY', app_url: str(appUrl).replace(/\/+$/, ''), inbound_token: str(token), company_name: str(companyName),
     patch_token: verdict === 'ok' ? str(token) : '', Order_ID: orderId,
     Status: verdict !== 'ok' ? '' : deliver ? 'Delivered' : 'Ready', Delivered_At: deliver ? nowIso : '', Delivered_By: deliver ? clean(b.Delivered_By, 1000) : '',
-    Review_Sent: 'No', to_e164: deliver ? normalisePhone(b.To) : '', template_name: REVIEW_TEMPLATE, variables: { 1: orderId, 2: str(reviewLink) } };
+    Review_Sent: 'No', to_e164: deliver ? normalisePhone(b.To) : '', owner_chat: chatSet(ownerChat) ? str(ownerChat) : '', review_link: str(reviewLink) };
 }
-/** DELIVERY step_decide, after the order patch: which branch, and the activity text when something is not right. */
+/** DELIVERY step_decide, after the order patch: which branch, the owner note (HTML, from the PATCHED row the app returned; the
+ *  number falls back to the call's To), and the activity text when something is not right. */
 export function deliveryDecide({ prep, patch, nowIso = new Date().toISOString() }) {
   const p = obj(prep); const ok = stepOk(patch); const status = Number(obj(patch).status ?? obj(patch).statusCode) || 0;
-  const route = p.verdict !== 'ok' ? 'unknown' : !ok ? 'refused' : p.action === 'ready' ? 'ready' : p.to_e164 ? 'delivered' : 'delivered_no_number';
+  const route = p.verdict !== 'ok' ? 'unknown' : !ok ? 'refused' : p.action === 'ready' ? 'ready' : p.owner_chat ? 'delivered' : 'delivered_no_chat';
   const reason = ok ? '' : stepError(patch); const what = p.action === 'deliver' ? 'Mark delivered' : 'Mark ready';
-  return { route, status, reason,
+  const row = obj(rowsOf(patch)[0]);
+  const note_html = deliveryNoteText({ Order_ID: str(row.Order_ID) || p.Order_ID, Delivered_By: str(row.Delivered_By) || p.Delivered_By,
+    Customer_Name: str(row.Customer_Name) || 'the customer', phone: normalisePhone(row.Customer_Phone) || p.to_e164 || 'no number on the order', review_link: p.review_link });
+  return { route, status, reason, note_html,
     error: route === 'refused' ? `Not updated — ${reason || 'the app refused the change'}. Nothing was sent.` : '',
     Event: route === 'refused' ? `${what} refused by the app — order not changed, nothing sent`
-      : route === 'delivered_no_number' ? 'Order delivered — review WhatsApp not sent (no customer number)' : '',
-    Detail: route === 'refused' ? `${p.Order_ID}: ${reason}` : route === 'delivered_no_number' ? `${p.Order_ID}: the call carried no usable To — Review_Sent stays No` : '',
+      : route === 'delivered_no_chat' ? 'Order delivered — review request not handed over (telegram_owner_chat_id not set)' : '',
+    Detail: route === 'refused' ? `${p.Order_ID}: ${reason}` : route === 'delivered_no_chat' ? `${p.Order_ID}: no Telegram note to the owner — Review_Sent stays No` : '',
     Level: route === 'refused' ? 'Error' : 'Warning', At: nowIso };
 }

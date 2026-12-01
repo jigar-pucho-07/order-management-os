@@ -1,0 +1,97 @@
+(node:18320) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+✔ SA-24: the Kitchen report insights use only the page / report-table columns — no Customer_Name, phone or address (23.9716ms)
+✔ SA-24: a categorical column the page does not show is never used for an insight (1.4885ms)
+✔ SA-22: a cell starting with = + - @ tab or CR is neutralised with a leading quote (OWASP CSV injection) (10.4589ms)
+✔ SA-22: the Kitchen CSV is the report columns (page columns + PDF detail columns) of the filtered rows only (1.1088ms)
+✔ SA-22: the bulk "Export selected" CSV goes through the same neutralising writer (0.6638ms)
+(node:18320) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/app/src/config/pages.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order Management OS\pucho-order-os\app\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:5968) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/app/src/custom/flows/order-flow-lib.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order Management OS\pucho-order-os\app\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ detectChannel: body.channel, ?channel=, then the payload shape (12.1571ms)
+✔ normaliseOrder reproduces the n8n Code nodes (Website, Zomato ASSUMED, Swiggy ASSUMED) (10.3969ms)
+✔ orderRow maps to the orders columns: Channel, Channel_Order_Ref, Total_INR, Status New, Order_ID left to the app (4.7273ms)
+✔ normalisePhone and toAmount (0.5853ms)
+✔ esc HTML-escapes & < > (Telegram HTML mode); alertChats: both chat ids or none, a placeholder counts as missing (0.7893ms)
+✔ texts keep the n8n wording, as Telegram HTML with every record value escaped (1.4596ms)
+✔ stepOk / rowsOf read the continue_all shape {status, headers, body}: 2xx is success, anything else is data, not rows (1.1559ms)
+✔ intakeOutcome: written AFTER the call and BEFORE the Telegram sends; request id recorded when present; no-call reason; missing chat id (4.7842ms)
+✔ callResult: order_id required, confirmed boolean or "true"/"yes", malformed never cancels; Telegram text + chat prepared before the send (11.1317ms)
+✔ ORDER_INTAKE logged + call — website: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (34.8646ms)
+✔ ORDER_INTAKE logged + call — zomato: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (26.3918ms)
+✔ ORDER_INTAKE logged + call — swiggy: order, AI call, call row, Calling, activity FIRST; Telegram kitchen then owner LAST (21.4592ms)
+✔ ORDER_INTAKE: customer / item text is HTML-escaped in the Telegram message (no markup injection) (24.6438ms)
+✔ ORDER_INTAKE logged, no call (not an Indian mobile): no voiceCall, call Failed, order stays New, Warning, alerts still sent (18.6489ms)
+✔ ORDER_INTAKE logged, no call (callback secret unset): no voiceCall, call Failed, order stays New, Warning, alerts still sent (19.7359ms)
+✔ ORDER_INTAKE kitchen chat id still a placeholder → both-or-none: no Telegram at all, Warning names telegram_kitchen_chat_id (41.4162ms)
+✔ ORDER_INTAKE owner chat id still a placeholder → both-or-none: no Telegram at all, Warning names telegram_owner_chat_id (31.923ms)
+✔ ORDER_INTAKE no call AND no chat ids → order, call Failed, activity, Return (nothing sent) (30.5475ms)
+✔ ORDER_INTAKE duplicate: a retry is a 409 from the app (an answer, not a failure) → Return ok duplicate, nothing re-sent, no second call (35.7042ms)
+✔ ORDER_INTAKE unauthorised (bad key): the insert carries NO token, the app answers 403, the router reaches Return 401 (13.506ms)
+✔ ORDER_INTAKE invalid (no items) → Return 400 with the reason, nothing written, sent or called (13.1228ms)
+✔ ORDER_INTAKE refused 403: the app answers 403 → activity Error → Return refused with the status; nothing sent, no call (15.6836ms)
+✔ ORDER_INTAKE refused 500: the app answers 500 → activity Error → Return refused with the status; nothing sent, no call (14.5187ms)
+✔ ORDER_INTAKE voiceCall throws ⇒ the run stops there: order saved as New, NOTHING else written or sent (no call row, no activity) (29.8976ms)
+✔ ORDER_INTAKE Telegram kitchen throws ⇒ the run stops there, but order, call, Calling and activity were already written; owner not sent (56.1216ms)
+✔ ORDER_INTAKE Telegram owner throws ⇒ kitchen already told; everything else saved (20.3989ms)
+✔ CALL_RESULT confirmed — order patch, call patch, activity, THEN the kitchen Telegram, Return (19.1618ms)
+✔ CALL_RESULT not confirmed ("false") — order cancelled with the reason, call Not Confirmed, activity Warning, owner Telegram LAST (81.7981ms)
+✔ CALL_RESULT confirmed but the kitchen chat id is a placeholder → no send, activity Error, Return telegram not sent (49.5519ms)
+✔ CALL_RESULT invalid body (no order_id) — 400, nothing written or sent (27.9471ms)
+✔ CALL_RESULT patch refused (400, the stage machine) ⇒ activity Error → Return 422 with the status; call row untouched, nothing sent (23.9726ms)
+✔ CALL_RESULT kitchen Telegram throws after the activity ⇒ order, call and activity already saved; the run stops at the send (22.9691ms)
+✔ CALL_RESULT owner Telegram throws after the activity ⇒ order, call and activity already saved; the run stops at the send (20.6002ms)
+✔ end to end: the order_id + signed callback_webhook the AI Calling Agent received are what CALL_RESULT applies (44.4271ms)
+✔ CALL_RESULT stale: ignores a late "not confirmed" after a manual confirm — order untouched, nothing sent, call row updated, Warning, outcome stale (20.7944ms)
+✔ CALL_RESULT stale: ignores a duplicate "confirmed" — order untouched, nothing sent, call row updated, Warning, outcome stale (17.9029ms)
+✔ CALL_RESULT stale: ignores a late "confirmed" on a Ready order — order untouched, nothing sent, call row updated, Warning, outcome stale (17.4468ms)
+✔ DELIVERY deliver ok: saved Delivered (Review_Sent No) FIRST → owner Telegram note (name, phone, review link) → Review_Sent Yes only AFTER the send (13.5103ms)
+✔ DELIVERY: the customer name in the owner note is HTML-escaped (17.4634ms)
+✔ DELIVERY deliver refused (400: the order is not Ready) ⇒ nothing sent, activity Error (Source DELIVERY), ok false with status + reason (18.0647ms)
+✔ DELIVERY deliver for an unknown order (404) or a 500 ⇒ refused, nothing sent (23.6466ms)
+✔ DELIVERY owner Telegram throws ⇒ order Delivered but Review_Sent stays No (the run stops at the send) (14.496ms)
+✔ DELIVERY deliver with the owner chat id unset ⇒ Delivered, no send attempted, Warning, Review_Sent No (17.1501ms)
+✔ DELIVERY ready ok / ready refused — no Telegram either way (32.0614ms)
+✔ DELIVERY unknown action ⇒ Return 400; the patch carried no token (the app answered 403, nothing written) (15.557ms)
+✔ structure: no step has continueOnFailure true; retry off; every http step is failureMode continue_all, stopFlow false (7.2489ms)
+✔ structure: no pucho-whatsapp, Sarvam or whatsapp_account left; Telegram steps in the export shape (HTML); voiceCall in the export shape (34.7716ms)
+✔ structure: every path ends in a Return, ≤ 14 steps; every router decision reads a CODE output or an http status (17.0807ms)
+✔ the unmodified flows run on flow_sim's own /api/data door with every sample, no wiring failure (319.5412ms)
+✔ SA-02 lib: the pure-JS SHA-256 / HMAC-SHA256 (Studio CODE has no node:crypto) equals node:crypto (6.265ms)
+✔ SA-01 lib: safeEqual and configured — a placeholder or short secret is closed (0.3102ms)
+✔ SA-06 lib: caller text is one line and capped (name 80, item 60, address 200, ref 60) (0.8055ms)
+✔ SA-01/06/12 lib: prepareIntake — the key first, then the order must be callable, complete and small; chat ids from the constants (27.1389ms)
+✔ SA-01 ORDER_INTAKE: no key, a wrong key or another channel's key → 401, nothing written, nothing sent, no call (54.168ms)
+✔ SA-01 ORDER_INTAKE: the unconfigured flow (placeholder keys) refuses every order (20.4408ms)
+✔ SA-12 ORDER_INTAKE: no phone, no items, or a Zomato order with no order id → 400, nothing written or sent (45.1148ms)
+✔ SA-06 ORDER_INTAKE: a forged line in an item name never reaches the kitchen as its own line (22.9032ms)
+✔ SA-02 CALL_RESULT: no token, a wrong token, or another order's token → 401, nothing read, written or sent (64.7615ms)
+✔ SA-02 CALL_RESULT: the unconfigured flow (placeholder secret) refuses every callback (22.765ms)
+✔ SA-20 lib: callResult fails closed — a verified token but no orders row for the Order_ID is refused (unknown order) (1.125ms)
+✔ SA-20 CALL_RESULT unknown: fails closed when the orders read answers 500 — no patch, nothing sent, Error activity, Return 404 (16.9672ms)
+✔ SA-20 CALL_RESULT unknown: fails closed when the Order_ID is not in the orders table — no patch, nothing sent, Error activity, Return 404 (15.4777ms)
+(node:13260) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+✔ SA-26: recent searches are keyed by the signed-in user id — the next person never reads them (20.5975ms)
+✔ SA-26: clearRecentSearches (sign-out / login page) wipes every user's list and the old shared key, nothing else (8.9023ms)
+(node:13260) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/ehsuser/Desktop/pucho%20claude%20projects/nov_2026/Order%20Management%20OS/pucho-order-os/app/src/utils/recentSearch.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\ehsuser\Desktop\pucho claude projects\nov_2026\Order Management OS\pucho-order-os\app\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SA-04: the Kitchen role holds no direct patch of orders — "Mark ready" is a flow action that can only set Status Ready (3.8589ms)
+✔ SA-04: Delivery holds no direct patch of orders; only the Owner may confirm / cancel by hand (0.4479ms)
+✔ SA-03: the review WhatsApp goes to the stored order's phone, with words from the record, and the effect writes only Delivered_By (0.4271ms)
+✔ SA-03: the Mark delivered modal passes only the Order_ID from the row (2.2347ms)
+ℹ tests 73
+ℹ suites 0
+ℹ pass 73
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3125.5194
