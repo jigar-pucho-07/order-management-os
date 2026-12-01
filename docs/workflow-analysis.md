@@ -9,6 +9,7 @@ reference was walked by a script (`{{step_x[...]}}` must point at a step that ra
 | **CALL_RESULT** | the Pucho AI Calling Agent POSTs the call outcome | 31 | 9 | 0 |
 | **DELIVERY** | the app (Delivery / Kitchen buttons) | 14 | 5 | 0 |
 | **SEED_DATA** | the owner (load a `.sql` file of their own data) | 11 | 3 | 0 |
+| **TELEGRAM_ORDER** | a customer's message to the restaurant's Telegram bot (section 4a) | 39 | 9 | 0 |
 
 Step kinds: **TRIGGER** (webhook) · **CODE** (deterministic JavaScript — every rule) · **PIECE** (`http:send_request` = the app's
 `/api/data` door; `ai-voice-call:voiceCall` = the Pucho AI Calling Agent; `telegram-bot:send_text_message` = Telegram, format HTML;
@@ -170,6 +171,73 @@ number). After the app accepted Delivered, the owner group gets *"Order <Order_I
 is the fallback number). **Review_Sent = Yes now means "the review request was handed to the owner"** and turns Yes only after that
 note succeeded. A refusal answers HTTP 200 `{ok:false, error, status, reason}` (the app's `flows.ts` drops the body of a non-2xx answer);
 an unknown action stays HTTP 400. Paths: unknown 6 · delivered 8 · delivered, no owner chat 7 · ready 6 · refused 7.
+
+## 4a · TELEGRAM_ORDER — a customer orders in the Telegram bot (1 Dec 2026)
+
+Spec: `docs/telegram-ordering-spec.md` (owner-approved). Built by `tools/build_order_flows.py` (`telegram_order()`), rules in
+`app/src/custom/flows/telegram-order-lib.js` (inlined into the three CODE steps), tests `tests/telegram_order.test.mjs`. No AI: a state
+machine over `telegram_sessions.Step` (name → phone → items → address → confirm → done); the customer's **Confirm** is the confirmation,
+so the order is saved straight as Channel **Telegram**, Status **Confirmed - Preparing**. Trigger = the owner's TELEGRAM_AGENT export's
+trigger (`@puchoaistudio/tool-telegram-bot` 2.0.1 `new_telegram_message`, auth `""`); its output is the raw Telegram Update, read as `{{trigger}}`.
+Buttons are **reply keyboards** (a tap sends the label as text; *Share phone* = `request_contact`) — inline buttons are not used.
+
+```mermaid
+flowchart TD
+  T([trigger · telegram-bot new_telegram_message · raw Update]) --> C[step_constants · CODE: app URL, token, restaurant name, owner + kitchen group chat ids, limits]
+  C --> SR[step_session_read · GET telegram_sessions · any answer is data]
+  SR --> MR[step_menu_read · GET menu_items]
+  MR --> V[step_converse · CODE: Update → message or skip; next step, session row, reply HTML + keyboard, or the order + all texts]
+  V --> R1{step_router}
+  R1 -- ignored: group / bot / not a message --> I[[Return ignored]]
+  R1 -- unavailable: a read was non-2xx --> UA[activity Error] --> UT[Telegram customer: try again later] --> UD[[Return ok false]]
+  R1 -- reply, new chat --> SI[POST telegram_sessions] --> RO1[step_reply_outcome_new · CODE: saved? reply : apology + activity token] --> RA1[POST activity · token only if not saved] --> RT1[Telegram customer: next question + keyboard] --> RD1[[Return]]
+  R1 -- reply, known chat --> SP[PATCH telegram_sessions by Session_ID] --> RO[step_reply_outcome · CODE] --> RA[POST activity · token only if not saved] --> RT[Telegram customer] --> RD[[Return]]
+  R1 -- anything else --> O[[Return ignored]]
+  R1 -- place: no child, falls through --> OI[step_order_insert · POST orders · Confirmed - Preparing · ref TG-chat-update]
+  OI --> R2{step_order_router · on the app's answer}
+  R2 -- 2xx, both group chats --> SD[session done + Order_ID] --> PA[activity Info] --> CT[Telegram customer: confirmed, keyboard removed] --> KT[Telegram kitchen group] --> OT[Telegram owner group] --> PD[[Return placed]]
+  R2 -- 2xx, group chats not set --> SD2[session done] --> PA2[activity Warning] --> CT2[Telegram customer] --> PD2[[Return placed, no alerts]]
+  R2 -- 409 already placed --> SD3[session done] --> DT[Telegram customer: already confirmed] --> DD[[Return duplicate]]
+  R2 -- refused: any other status --> FA[activity Error] --> FT[Telegram customer: could not save, tap Confirm again] --> FD[[Return ok false + status]]
+```
+
+**Design choice — place / refused / 409.** The order's outcome is known only after the save, and a router cannot sit inside a router.
+So the *place* branch of `step_router` has **no child**: the run falls through to the router's own next step (`step_order_insert`), and a
+second, **sequential** router (`step_order_router`) decides on the app's status — the shape CALL_RESULT already uses. That keeps the
+longest path at 14 and lets a **409 (Telegram re-delivered the same Confirm) and a refusal send no group alert** at all, instead of a
+"(not saved)" note. The customer / kitchen / owner texts are built in `step_converse` around the app's Order_ID (`head + Order_ID + tail`:
+the message box joins three references; the Order_ID is the app's own `ORD-…` number, every customer value is escaped in the head / tail).
+
+**Design choice — reply.** New chat → POST the session (Chat_ID unique), known chat → PATCH by Session_ID: two branches of `step_router`,
+each linear. The Error activity on a refused session write cannot have a router of its own (that would be a router inside a router), so
+`step_reply_activity*` always runs but carries the **inbound token only when the write failed**; on a normal message it carries none, the
+app answers 403 and writes nothing (the house pattern of ORDER_INTAKE's key check). The customer then gets the next question, or
+"something went wrong — send /start".
+
+| step | kind | what it does |
+|---|---|---|
+| trigger | TRIGGER telegram-bot `new_telegram_message` | the raw Telegram Update (bot connection in Studio) |
+| step_constants | CODE | app_url, inbound_token, company_name, telegram_owner_chat_id, telegram_kitchen_chat_id, flow, limits |
+| step_session_read / step_menu_read | http GET | the whole telegram_sessions / menu_items table (continue_all: a non-2xx is data → *unavailable*) |
+| step_converse | CODE (lib) | the turn: `action` ignored / unavailable / reply / place, `session_mode`, `session`, `reply_html` + `reply_markup`, `order`, texts, `alerts` |
+| step_router | ROUTER | ignored · unavailable · reply new chat · reply · place (falls through) · anything else |
+| step_session_insert / step_session_patch | http POST / PATCH | the session: Step, name, phone (91XXXXXXXXXX), address, Cart JSON, Updated_At |
+| step_reply_outcome(_new) | CODE (lib) | saved → reply; else apology + the token for the Error activity |
+| step_reply_activity(_new) | http POST | Error activity — written only when the session was not saved |
+| step_reply_telegram(_new), step_unavailable_telegram | telegram send (customer, reply_markup) | next question + keyboard / apology |
+| step_unavailable_activity | http POST | Error activity: which read failed |
+| step_order_insert | http POST orders | Channel Telegram, Status Confirmed - Preparing, Confirmed_At, Total_INR (code), Telegram_Chat_ID, Review_Sent No, Channel_Order_Ref `TG-<chat>-<update_id>` |
+| step_order_router | ROUTER | placed + alerts · placed, no group chats · 409 · refused |
+| step_session_done(_na, _dup) | http PATCH | Step done (+ Order_ID when saved now) |
+| step_placed_activity(_na), step_refused_activity | http POST | Info / Warning (no chat ids) / Error (HTTP status + summary) |
+| step_customer_telegram(_na), step_dup_telegram, step_refused_telegram | telegram send (customer, reply_markup) | confirmed (keyboard removed) / already confirmed / could not save (Confirm keyboard kept) |
+| step_kitchen_telegram, step_owner_telegram | telegram send (group, no keyboard) | new Telegram order — start preparing / received; LAST |
+| step_*_done | Return | every path ends here |
+
+Paths (complexity.py): ignored 7 · unavailable 9 · reply new chat 11 · reply 11 · placed + alerts **14** · placed, no group chats 12 ·
+already placed (409) 11 · refused 11 · anything else 7. 39 steps, 0 breaches. Residual risk as for the other flows: a Telegram send has no
+failure-as-data option — a failed send ends the run after every write (a failed customer confirmation also skips the group alerts; the
+order is on the Kitchen page).
 
 ## 5 · SEED_DATA — load the owner's own data (kernel flow)
 

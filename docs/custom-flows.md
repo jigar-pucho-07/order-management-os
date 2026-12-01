@@ -1,4 +1,4 @@
-# Custom flows — ORDER_INTAKE, CALL_RESULT and DELIVERY (hand-written)
+# Custom flows — ORDER_INTAKE, CALL_RESULT, DELIVERY and TELEGRAM_ORDER (hand-written)
 
 **DELIVERY is now built by `tools/build_order_flows.py` too** (30 Nov 2026: save before send, no step that continues on failure). It is
 still in `os.yaml`'s `flows:` (the app calls it; its `contract.md` and `workflows/samples/DELIVERY.*.md` stay the kit's), so the kit's
@@ -33,6 +33,14 @@ Settings does not list them among the flows holding the token, `build_deploy.py`
 |---|---|---|---|
 | ORDER_INTAKE | Website server, Zomato, Swiggy (one webhook URL) | per-channel shared key: header `X-Order-Key` (or body `key`) = constant `intake_keys.<channel>`; a placeholder key is closed | POST orders, calls, activity · PATCH orders |
 | CALL_RESULT | the Pucho AI Calling Agent (posts to the `callback_webhook` it was given) | signed callback URL `?ch=<Channel>&ref=<Channel_Order_Ref>&t=<HMAC-SHA256(callback_secret, "Channel\|ref")>`, checked before any read and bound to the order it moves | GET orders · PATCH orders, calls · POST activity |
+| TELEGRAM_ORDER | Telegram (the bot's webhook, set when the flow is activated) | the bot connection: only Telegram can reach the trigger; private chats only (group / bot / non-message updates are ignored, nothing written) | GET telegram_sessions, menu_items · POST / PATCH telegram_sessions · POST orders, activity |
+
+**TELEGRAM_ORDER (1 Dec 2026, `docs/telegram-ordering-spec.md`).** Customers order in the restaurant's Telegram bot step by step (name,
+Share-phone or typed Indian mobile, items from the Menu, address, summary, Confirm). Rules: `app/src/custom/flows/telegram-order-lib.js`
+(its own library — `order-flow-lib.js` is unchanged); tests: `tests/telegram_order.test.mjs`; Studio steps:
+`workflows/TELEGRAM_ORDER/TELEGRAM_ORDER.CHECKLIST.md`; shape and design choices: `docs/workflow-analysis.md` section 4a. Secrets:
+`inbound_token` (use `INBOUND_TOKEN_TELEGRAM_ORDER`), `app_url`, `company_name`, the two group chat ids, plus the **bot connection** in the
+trigger and in every Telegram step. Activating the flow sets the bot's webhook — one bot, one webhook: use a bot no other flow listens to.
 
 A wrong or missing key / token → `401 {ok: false, error: "unauthorised"}`. The http steps that would reach the app then carry
 **no** inbound token (the app answers 403), so nothing is written (ORDER_INTAKE) or read and written (CALL_RESULT).
@@ -83,4 +91,7 @@ allowlist — any accepted token opens every entity. Keep the Studio workspace s
 `node --test tests/order_flows.test.mjs` (all three flows run by the kit's `flow_sim` against a fake app that answers like the real one —
 `{status, body}` for a continue_all http step, a thrown failure otherwise; fakes for Telegram send_text_message and AI voiceCall that
 record what was sent and can throw — plus structural checks: no continueOnFailure, continue_all on every http step, every Telegram step
-format HTML, no pucho-whatsapp / Sarvam left, every path ends in a Return) · `python tools/build_order_flows.py` (rebuild + `validate_flow --contract` + a mutation that must be caught).
+format HTML, no pucho-whatsapp / Sarvam left, every path ends in a Return) · `node --test tests/telegram_order.test.mjs` (the TELEGRAM_ORDER
+conversation step by step, then the flow against fakes: reply, place 201 / 409 / 500, failed reads, no group chats, ignored updates, a whole
+conversation; structure: trigger shape, continue_all, ≤ 14 steps, no router in a router, no two CODE in a row, Telegram after every write) ·
+`python tools/build_order_flows.py` (rebuild all four + `validate_flow --contract` + a mutation that must be caught).
