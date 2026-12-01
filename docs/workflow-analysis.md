@@ -5,11 +5,11 @@ reference was walked by a script (`{{step_x[...]}}` must point at a step that ra
 
 | workflow | started by | steps | paths (each ends in a Return) | AI steps |
 |---|---|---:|---:|---:|
-| **ORDER_INTAKE** | Website / Zomato / Swiggy POST an order | 34 | 8 | 1 per calling path (the AI Calling Agent phones; nothing routes on its output) |
+| **ORDER_INTAKE** | Website / Zomato / Swiggy / **Telegram** POST an order | 34 | 8 | 1 per calling path (the AI Calling Agent phones; nothing routes on its output) |
 | **CALL_RESULT** | the Pucho AI Calling Agent POSTs the call outcome | 31 | 9 | 0 |
 | **DELIVERY** | the app (Delivery / Kitchen buttons) | 14 | 5 | 0 |
 | **SEED_DATA** | the owner (load a `.sql` file of their own data) | 11 | 3 | 0 |
-| **TELEGRAM_ORDER** | a customer's message to the restaurant's Telegram bot (section 4a) | 39 | 9 | 0 |
+| **TELEGRAM_ORDER** | a customer's message to the restaurant's Telegram bot; on Confirm it **hands the order to ORDER_INTAKE** (section 4a) | 29 | 7 | 0 |
 
 Step kinds: **TRIGGER** (webhook) · **CODE** (deterministic JavaScript — every rule) · **PIECE** (`http:send_request` = the app's
 `/api/data` door; `ai-voice-call:voiceCall` = the Pucho AI Calling Agent; `telegram-bot:send_text_message` = Telegram, format HTML;
@@ -19,7 +19,9 @@ Step kinds: **TRIGGER** (webhook) · **CODE** (deterministic JavaScript — ever
 ^2.4.4 `voiceCall`) and every WhatsApp send by **Telegram** (`@puchoaistudio/tool-telegram-bot` ^2.0.1 `send_text_message`), both in the
 shape of the owner's real Studio export (LEAD_CAPTURE). Alerts go to **two Telegram group chats** whose ids are flow constants
 (`telegram_owner_chat_id`, `telegram_kitchen_chat_id`) — the team table is no longer read. Both or none. DELIVERY no longer messages the
-customer; the owner group gets a review note.
+customer; the owner group gets a review note. **TELEGRAM_ORDER (1 Dec 2026)** only collects the order in the bot and **hands it to
+ORDER_INTAKE** (a 4th channel): one order process, saved / called / alerted once in ORDER_INTAKE — the customer taps Confirm **and** is
+called (owner-approved). The group chat ids live in ORDER_INTAKE / CALL_RESULT, not in TELEGRAM_ORDER any more.
 
 ---
 
@@ -30,7 +32,10 @@ flowchart LR
   subgraph Channels
     W[Website] & Z[Zomato] & S[Swiggy]
   end
-  W & Z & S -->|POST order + X-Order-Key| OI[ORDER_INTAKE]
+  TB[Telegram bot] -->|/start … Confirm| TO[TELEGRAM_ORDER]
+  TO -->|POST order, Channel Telegram + X-Order-Key| OI[ORDER_INTAKE]
+  TO -->|Order_ID + a call is coming| TB
+  W & Z & S -->|POST order + X-Order-Key| OI
   OI -->|POST /api/data orders, calls, activity · PATCH orders| APP[(Pucho Order OS app + PostgreSQL)]
   OI -->|voiceCall + signed callback_webhook| AG[Pucho AI Calling Agent]
   AG -->|AI voice call| CUS[Customer]
@@ -109,6 +114,14 @@ Both alerts or none (owner decision): one chat id still a placeholder or empty m
 constant. Telegram texts keep the n8n wording, as HTML with a bold title; **every record value is HTML-escaped** (`esc`: `& < >`) in CODE —
 a customer name or item line cannot add markup.
 
+**Telegram — a 4th channel (1 Dec 2026).** `CHANNELS` gains `Telegram` (`REF_PREFIX.Telegram = 'TG-'`), `intake_keys` gains a `telegram`
+key, and `step_prepare` normalises the hand-off body TELEGRAM_ORDER POSTs: `{customer_name, customer_phone (91XXXXXXXXXX), items_summary (a
+string), total_amount, delivery_address, telegram_chat_id, order_id}`. The order row adds **`Telegram_Chat_ID`** to the single insert column
+set — the chat id for a Telegram order, `''` (inert) for the others, so Website / Zomato / Swiggy are **unchanged in effect** (proven by a
+field-by-field snapshot in `tests/order_flows.test.mjs`). Everything else is identical: a Telegram order is callable (an Indian mobile), gets
+the AI call with the signed callback, a call row, order → Calling, activity, and both group alerts — the full process runs **once, here**.
+`order_id` (`TG-<chat>-<update_id>`) is the bot's idempotency key, so a re-delivered Confirm is a 409 → `{ok:true, duplicate:true}`.
+
 ## 3 · CALL_RESULT — the customer answered (or did not)
 
 The owner configures the AI Calling Agent to POST `{order_id, confirmed (true/false), transcript?, duration?}` to the `callback_webhook`
@@ -172,41 +185,55 @@ is the fallback number). **Review_Sent = Yes now means "the review request was h
 note succeeded. A refusal answers HTTP 200 `{ok:false, error, status, reason}` (the app's `flows.ts` drops the body of a non-2xx answer);
 an unknown action stays HTTP 400. Paths: unknown 6 · delivered 8 · delivered, no owner chat 7 · ready 6 · refused 7.
 
-## 4a · TELEGRAM_ORDER — a customer orders in the Telegram bot (1 Dec 2026)
+## 4a · TELEGRAM_ORDER — a customer orders in the Telegram bot, then it is handed to ORDER_INTAKE (1 Dec 2026)
 
 Spec: `docs/telegram-ordering-spec.md` (owner-approved). Built by `tools/build_order_flows.py` (`telegram_order()`), rules in
-`app/src/custom/flows/telegram-order-lib.js` (inlined into the three CODE steps), tests `tests/telegram_order.test.mjs`. No AI: a state
-machine over `telegram_sessions.Step` (name → phone → items → address → confirm → done); the customer's **Confirm** is the confirmation,
-so the order is saved straight as Channel **Telegram**, Status **Confirmed - Preparing**. Trigger = the owner's TELEGRAM_AGENT export's
-trigger (`@puchoaistudio/tool-telegram-bot` 2.0.1 `new_telegram_message`, auth `""`); its output is the raw Telegram Update, read as `{{trigger}}`.
+`app/src/custom/flows/telegram-order-lib.js` (inlined into the four CODE steps), tests `tests/telegram_order.test.mjs`. No AI: a state
+machine over `telegram_sessions.Step` (name → phone → items → address → confirm → done).
+
+**Collect + hand off (owner-approved 1 Dec 2026).** TELEGRAM_ORDER only **converses and relays**. On the customer's **Confirm** it does
+**not** save, number, call or alert — it **hands the order to ORDER_INTAKE** (one webhook POST, `Channel: 'Telegram'`, the Telegram intake
+key in `X-Order-Key`). ORDER_INTAKE then runs the full, single order process — save (Status **New**), number, de-duplicate, the **Pucho AI
+Calling Agent** call (the owner reversed "no call for Telegram": the customer taps Confirm **and** is called), and the kitchen + owner group
+alerts — exactly as for Website / Zomato / Swiggy. ORDER_INTAKE returns `respond stop`, so its answer (`{status, body}`, incl. the numbered
+`Order_ID`) comes straight back to `step_handoff`; the bot tells the customer the number and that a call is coming. **No order insert, no
+Status write and no group alert happen in this flow any more.** Trigger = the owner's TELEGRAM_AGENT export's trigger
+(`@puchoaistudio/tool-telegram-bot` 2.0.1 `new_telegram_message`, auth `""`); its output is the raw Telegram Update, read as `{{trigger}}`.
 Buttons are **reply keyboards** (a tap sends the label as text; *Share phone* = `request_contact`) — inline buttons are not used.
 
 ```mermaid
 flowchart TD
-  T([trigger · telegram-bot new_telegram_message · raw Update]) --> C[step_constants · CODE: app URL, token, restaurant name, owner + kitchen group chat ids, limits]
+  T([trigger · telegram-bot new_telegram_message · raw Update]) --> C[step_constants · CODE: app URL, token, restaurant name, ORDER_INTAKE webhook URL, Telegram intake key, limits]
   C --> SR[step_session_read · GET telegram_sessions · any answer is data]
   SR --> MR[step_menu_read · GET menu_items]
-  MR --> V[step_converse · CODE: Update → message or skip; next step, session row, reply HTML + keyboard, or the order + all texts]
+  MR --> V[step_converse · CODE: Update → message or skip; next step, session row, reply HTML + keyboard, or the order to hand off]
   V --> R1{step_router}
   R1 -- ignored: group / bot / not a message --> I[[Return ignored]]
   R1 -- unavailable: a read was non-2xx --> UA[activity Error] --> UT[Telegram customer: try again later] --> UD[[Return ok false]]
-  R1 -- reply, new chat --> SI[POST telegram_sessions] --> RO1[step_reply_outcome_new · CODE: saved? reply : apology + activity token] --> RA1[POST activity · token only if not saved] --> RT1[Telegram customer: next question + keyboard] --> RD1[[Return]]
+  R1 -- reply, new chat --> SI[POST telegram_sessions] --> RO1[step_reply_outcome_new · CODE] --> RA1[POST activity · token only if not saved] --> RT1[Telegram customer: next question + keyboard] --> RD1[[Return]]
   R1 -- reply, known chat --> SP[PATCH telegram_sessions by Session_ID] --> RO[step_reply_outcome · CODE] --> RA[POST activity · token only if not saved] --> RT[Telegram customer] --> RD[[Return]]
   R1 -- anything else --> O[[Return ignored]]
-  R1 -- place: no child, falls through --> OI[step_order_insert · POST orders · Confirmed - Preparing · ref TG-chat-update]
-  OI --> R2{step_order_router · on the app's answer}
-  R2 -- 2xx, both group chats --> SD[session done + Order_ID] --> PA[activity Info] --> CT[Telegram customer: confirmed, keyboard removed] --> KT[Telegram kitchen group] --> OT[Telegram owner group] --> PD[[Return placed]]
-  R2 -- 2xx, group chats not set --> SD2[session done] --> PA2[activity Warning] --> CT2[Telegram customer] --> PD2[[Return placed, no alerts]]
-  R2 -- 409 already placed --> SD3[session done] --> DT[Telegram customer: already confirmed] --> DD[[Return duplicate]]
-  R2 -- refused: any other status --> FA[activity Error] --> FT[Telegram customer: could not save, tap Confirm again] --> FD[[Return ok false + status]]
+  R1 -- place: no child, falls through --> HO[step_handoff · POST ORDER_INTAKE webhook · Channel Telegram · X-Order-Key]
+  HO --> HOC[step_handoff_outcome · CODE: read ORDER_INTAKE's answer → placed / duplicate / failed]
+  HOC --> R2{step_order_router}
+  R2 -- placed or already placed --> SD[session done + Order_ID] --> CT[Telegram customer: Order_ID + a call is coming / already placed, keyboard removed] --> PD[[Return ok]]
+  R2 -- not accepted: 401 / 400 / 422 / 5xx / no answer --> FT[Telegram customer: could not place, tap Confirm again] --> FD[[Return ok false; session kept at confirm]]
 ```
 
-**Design choice — place / refused / 409.** The order's outcome is known only after the save, and a router cannot sit inside a router.
-So the *place* branch of `step_router` has **no child**: the run falls through to the router's own next step (`step_order_insert`), and a
-second, **sequential** router (`step_order_router`) decides on the app's status — the shape CALL_RESULT already uses. That keeps the
-longest path at 14 and lets a **409 (Telegram re-delivered the same Confirm) and a refusal send no group alert** at all, instead of a
-"(not saved)" note. The customer / kitchen / owner texts are built in `step_converse` around the app's Order_ID (`head + Order_ID + tail`:
-the message box joins three references; the Order_ID is the app's own `ORD-…` number, every customer value is escaped in the head / tail).
+**The hand-off path (TELEGRAM_ORDER → ORDER_INTAKE → CALL_RESULT).** `step_handoff` POSTs `body.data = {channel:'Telegram', key,
+customer_name, customer_phone (91XXXXXXXXXX), items_summary (a string, built by the bot), total_amount, delivery_address, telegram_chat_id,
+order_id: TG-<chat>-<update_id>}` to `order_intake_webhook_url` with `X-Order-Key = intake_key_telegram`. Inside **ORDER_INTAKE** the
+Telegram channel is treated like any other (§2): key check first, normalise, call the customer, and alert the two groups. The AI call's
+result flows back through **CALL_RESULT** (confirmed / not confirmed) like any order — nothing Telegram-specific there. `order_id` is the
+bot's own idempotency key: a Telegram re-delivery of the same Confirm is a 409 inside ORDER_INTAKE → `{ok:true, duplicate:true}`, so the bot
+says "already placed" and no second order or call happens.
+
+**Design choice — place.** The order's outcome is known only after ORDER_INTAKE answers, and a router cannot sit inside a router. So the
+*place* branch of `step_router` has **no child**: the run falls through to the router's own next step (`step_handoff` → `step_handoff_outcome`
+→ `step_order_router`), a **sequential** router — the shape CALL_RESULT already uses. `step_handoff_outcome` reads `{status, body}`: 2xx with
+`Order_ID` → **placed** (session done, "Order <id> placed. We'll call you shortly to confirm.", keyboard removed); 2xx `{duplicate:true}` →
+**already placed** (session done, "already placed"); 401 / 400 / 422 / 5xx / no answer → **failed** (the customer is told to retry, the
+**session stays at confirm** so a tap on Confirm retries, nothing is written here).
 
 **Design choice — reply.** New chat → POST the session (Chat_ID unique), known chat → PATCH by Session_ID: two branches of `step_router`,
 each linear. The Error activity on a refused session write cannot have a router of its own (that would be a router inside a router), so
@@ -217,27 +244,25 @@ app answers 403 and writes nothing (the house pattern of ORDER_INTAKE's key chec
 | step | kind | what it does |
 |---|---|---|
 | trigger | TRIGGER telegram-bot `new_telegram_message` | the raw Telegram Update (bot connection in Studio) |
-| step_constants | CODE | app_url, inbound_token, company_name, telegram_owner_chat_id, telegram_kitchen_chat_id, flow, limits |
+| step_constants | CODE | app_url, inbound_token (session reads / writes), company_name, **order_intake_webhook_url**, **intake_key_telegram**, flow, limits |
 | step_session_read / step_menu_read | http GET | the whole telegram_sessions / menu_items table (continue_all: a non-2xx is data → *unavailable*) |
-| step_converse | CODE (lib) | the turn: `action` ignored / unavailable / reply / place, `session_mode`, `session`, `reply_html` + `reply_markup`, `order`, texts, `alerts` |
+| step_converse | CODE (lib) | the turn: `action` ignored / unavailable / reply / place, `session_mode`, `session`, `reply_html` + `reply_markup`, and `order` (the hand-off body) |
 | step_router | ROUTER | ignored · unavailable · reply new chat · reply · place (falls through) · anything else |
 | step_session_insert / step_session_patch | http POST / PATCH | the session: Step, name, phone (91XXXXXXXXXX), address, Cart JSON, Updated_At |
 | step_reply_outcome(_new) | CODE (lib) | saved → reply; else apology + the token for the Error activity |
 | step_reply_activity(_new) | http POST | Error activity — written only when the session was not saved |
 | step_reply_telegram(_new), step_unavailable_telegram | telegram send (customer, reply_markup) | next question + keyboard / apology |
 | step_unavailable_activity | http POST | Error activity: which read failed |
-| step_order_insert | http POST orders | Channel Telegram, Status Confirmed - Preparing, Confirmed_At, Total_INR (code), Telegram_Chat_ID, Review_Sent No, Channel_Order_Ref `TG-<chat>-<update_id>` |
-| step_order_router | ROUTER | placed + alerts · placed, no group chats · 409 · refused |
-| step_session_done(_na, _dup) | http PATCH | Step done (+ Order_ID when saved now) |
-| step_placed_activity(_na), step_refused_activity | http POST | Info / Warning (no chat ids) / Error (HTTP status + summary) |
-| step_customer_telegram(_na), step_dup_telegram, step_refused_telegram | telegram send (customer, reply_markup) | confirmed (keyboard removed) / already confirmed / could not save (Confirm keyboard kept) |
-| step_kitchen_telegram, step_owner_telegram | telegram send (group, no keyboard) | new Telegram order — start preparing / received; LAST |
+| **step_handoff** | **http POST ORDER_INTAKE webhook** | **`{channel:'Telegram', key, …, order_id: TG-<chat>-<update_id>}`; X-Order-Key header; ORDER_INTAKE saves, numbers, calls and alerts; its Return is this step's answer** |
+| **step_handoff_outcome** | **CODE (lib)** | **read the answer → placed (Order_ID) / duplicate / failed; the customer HTML + keyboard, whether the chat is done** |
+| step_order_router | ROUTER | placed or already placed (session done) · not accepted (keep confirm) |
+| step_session_done | http PATCH | Step done (+ Order_ID when ORDER_INTAKE placed it) |
+| step_customer_telegram, step_customer_telegram_fail | telegram send (customer, reply_markup) | Order_ID + "we'll call you shortly" / already placed (keyboard removed) · could not place (Confirm kept) |
 | step_*_done | Return | every path ends here |
 
-Paths (complexity.py): ignored 7 · unavailable 9 · reply new chat 11 · reply 11 · placed + alerts **14** · placed, no group chats 12 ·
-already placed (409) 11 · refused 11 · anything else 7. 39 steps, 0 breaches. Residual risk as for the other flows: a Telegram send has no
-failure-as-data option — a failed send ends the run after every write (a failed customer confirmation also skips the group alerts; the
-order is on the Kitchen page).
+Paths (complexity.py): ignored 7 · unavailable 9 · reply new chat 11 · reply 11 · placed / already placed **12** · not accepted 10 ·
+anything else 7. 29 steps, 0 breaches. Residual risk: a Telegram send has no failure-as-data option — a failed **customer** send ends the
+run after the hand-off (ORDER_INTAKE still has the order, called and alerted; only the customer's confirmation message is lost).
 
 ## 5 · SEED_DATA — load the owner's own data (kernel flow)
 

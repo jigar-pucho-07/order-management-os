@@ -30,13 +30,13 @@ const viaDoor = (flow) => JSON.parse(JSON.stringify(flow).replaceAll('/api/data/
 // tests configure an in-memory copy the way a person does in Studio's constants step, and - because flow_sim's trigger has no query
 // string or headers - route `trigger['queryParams']` / `trigger['headers']` to body.__query / body.__headers. The flow files are not changed.
 const TOKEN = 'test-inbound-token-0123456789abcdef';
-const KEYS = { website: 'test-key-website-0123456789', zomato: 'test-key-zomato-0123456789', swiggy: 'test-key-swiggy-0123456789' };
+const KEYS = { website: 'test-key-website-0123456789', zomato: 'test-key-zomato-0123456789', swiggy: 'test-key-swiggy-0123456789', telegram: 'test-key-telegram-0123456789' };
 const SECRET = 'test-callback-secret-0123456789abcdef';
 const OWNER_CHAT = '-1001111111111', KITCHEN_CHAT = '-1002222222222';   // the two Telegram group chats (flow constants)
 const configure = (flow, { owner = true, kitchen = true, secret = true } = {}) => {
   let s = JSON.stringify(flow)
     .replaceAll('SET_IN_STUDIO_INBOUND_TOKEN', TOKEN).replaceAll('SET_IN_STUDIO_INTAKE_KEY_WEBSITE', KEYS.website)
-    .replaceAll('SET_IN_STUDIO_INTAKE_KEY_ZOMATO', KEYS.zomato).replaceAll('SET_IN_STUDIO_INTAKE_KEY_SWIGGY', KEYS.swiggy)
+    .replaceAll('SET_IN_STUDIO_INTAKE_KEY_ZOMATO', KEYS.zomato).replaceAll('SET_IN_STUDIO_INTAKE_KEY_SWIGGY', KEYS.swiggy).replaceAll('SET_IN_STUDIO_INTAKE_KEY_TELEGRAM', KEYS.telegram)
     .replaceAll("{{trigger['queryParams']}}", "{{trigger['body']['__query']}}").replaceAll("{{trigger['headers']}}", "{{trigger['body']['__headers']}}");
   if (secret) s = s.replaceAll('SET_IN_STUDIO_CALLBACK_SECRET', SECRET);
   if (owner) s = s.replaceAll('SET_IN_STUDIO_TELEGRAM_OWNER_CHAT_ID', OWNER_CHAT);
@@ -135,6 +135,22 @@ test('detectChannel: body.channel, ?channel=, then the payload shape', () => {
   assert.equal(L.detectChannel(sample('ORDER_INTAKE', 'swiggy')), 'Swiggy');
   assert.equal(L.detectChannel({ order: { id: 1, items: [] } }), 'Zomato');
   assert.equal(L.detectChannel({ order_id: 'WEB-1', items: [] }), 'Website');
+  assert.equal(L.detectChannel({ channel: 'Telegram' }), 'Telegram');
+  assert.equal(L.detectChannel({ channel: 'telegram', items_summary: '1x X' }), 'Telegram');
+  assert.deepEqual([L.CHANNELS.includes('Telegram'), L.REF_PREFIX.Telegram], [true, 'TG-']);
+});
+
+test('normaliseOrder / itemsOf / channelRef: Telegram reads the hand-off body (items_summary string, telegram_chat_id); a missing order_id generates TG-<now>', () => {
+  const body = { channel: 'Telegram', order_id: 'TG-584120377-900000007', customer_name: 'Neha K', customer_phone: '919822033456',
+    items_summary: '2x Paneer Butter Masala, 4x Butter Naan', total_amount: 740, delivery_address: 'Flat 12, Baner, Pune 411045', telegram_chat_id: '584120377' };
+  assert.deepEqual(L.normaliseOrder('Telegram', body), { order_id: 'TG-584120377-900000007', source: 'Telegram', customer_name: 'Neha K', customer_phone: '919822033456',
+    items_summary: '2x Paneer Butter Masala, 4x Butter Naan', total_amount: 740, delivery_address: 'Flat 12, Baner, Pune 411045', telegram_chat_id: '584120377' });
+  assert.equal(L.itemsOf('Telegram', body).length, 2, 'the items_summary string is counted by its comma-separated lines');
+  assert.equal(L.itemsOf('Telegram', { items_summary: '' }).length, 0);
+  assert.equal(L.channelRef('Telegram', body), 'TG-584120377-900000007');
+  assert.equal(L.normaliseOrder('Telegram', {}, 5).order_id, 'TG-5');
+  const r = L.orderRow(L.normaliseOrder('Telegram', body), '2026-12-01T12:30:00.000Z');
+  assert.deepEqual([r.Channel, r.Channel_Order_Ref, r.Customer_Phone, r.Total_INR, r.Status], ['Telegram', 'TG-584120377-900000007', '+919822033456', 740, 'New']);
 });
 
 test('normaliseOrder reproduces the n8n Code nodes (Website, Zomato ASSUMED, Swiggy ASSUMED)', () => {
@@ -263,6 +279,55 @@ test('ORDER_INTAKE: customer / item text is HTML-escaped in the Telegram message
   assert.ok(k.includes('&lt;a href="x"&gt;Roti&lt;/a&gt;')); assert.ok(!k.includes('<a '));
   assert.ok(o.includes('Meera &lt;b&gt;VIP&lt;/b&gt; &amp; co')); assert.ok(!/<b>VIP/.test(o));
 });
+
+// ── Telegram as a 4th channel (TELEGRAM_ORDER hands its order off here; the customer is called like any other channel) ──
+const TG_ORDER = { channel: 'Telegram', order_id: 'TG-584120377-900000007', customer_name: 'Neha K', customer_phone: '919822033456',
+  items_summary: '2x Paneer Butter Masala, 4x Butter Naan', total_amount: 740, delivery_address: 'Flat 12, Baner Road, Pune 411045', telegram_chat_id: '584120377' };
+test('ORDER_INTAKE Telegram channel: order row Channel Telegram + Telegram_Chat_ID + Status New→Calling; AI call with +91 and the signed callback; calls, activity, BOTH group alerts', async () => {
+  const w = world(); const { res, trace, status } = await run(INTAKE, keyed('telegram', TG_ORDER), w);
+  const o = w.db.orders[0];
+  assert.deepEqual([o.Channel, o.Channel_Order_Ref, o.Telegram_Chat_ID, o.Status, o.Customer_Phone, o.Total_INR, o.Items_Summary],
+    ['Telegram', 'TG-584120377-900000007', '584120377', 'Calling', '+919822033456', 740, '2x Paneer Butter Masala, 4x Butter Naan']);
+  assert.deepEqual(w.log, NEW_LOG, 'order, AI call, call row, Calling, activity, kitchen then owner — exactly like the other channels');
+  assert.match(w.voice[0].phone_number, /^\+91[6-9]\d{9}$/, 'E.164 Indian mobile');
+  assert.equal(w.voice[0].order_id, o.Order_ID); assert.ok(w.voice[0].callback_webhook.includes(`ref=${encodeURIComponent(o.Channel_Order_Ref)}`));
+  assert.ok(w.voice[0].callback_webhook.includes(`t=${L.callbackToken(SECRET, 'Telegram', o.Channel_Order_Ref)}`), 'signed callback for the Telegram order');
+  assert.deepEqual(w.sent.map((s) => s.chat_id), [KITCHEN_CHAT, OWNER_CHAT], 'both group alerts');
+  assert.ok(w.sent[0].message.includes('Telegram'), 'the kitchen alert names the Telegram source');
+  assert.equal(w.db.activity[0].Level, 'Info'); assert.ok(trace.includes('step_router→logged + call')); assert.equal(status, 200);
+  assert.deepEqual([res.ok, res.Status, res.call], [true, 'Calling', 'requested']);
+});
+
+test('ORDER_INTAKE Telegram channel: a wrong / missing Telegram key → 401, nothing written, sent or called; a retry of the same order → 409 duplicate, no second call', async () => {
+  for (const [why, body] of [['no key', TG_ORDER], ['wrong key', { ...TG_ORDER, key: 'x'.repeat(30) }], ['the Website key on a Telegram order', { ...TG_ORDER, key: KEYS.website }]]) {
+    const w = world(); const { res, status } = await run(INTAKE, body, w);
+    assert.deepEqual([res.ok, res.error, status], [false, 'unauthorised', 401], why);
+    assert.deepEqual([w.db.orders.length, w.sent.length, w.voice.length], [0, 0, 0], why);
+    assert.deepEqual(w.denied, ['POST orders'], `${why}: the insert carried no token`);
+  }
+  const w = world(); await run(INTAKE, keyed('telegram', TG_ORDER), w);
+  const { res } = await run(INTAKE, keyed('telegram', TG_ORDER), w);
+  assert.deepEqual([res.ok, res.duplicate], [true, true]); assert.equal(w.db.orders.length, 1); assert.equal(w.voice.length, 1);
+});
+
+// behaviour of the 3 existing channels is UNCHANGED (the JSON differs — a new channel in the constants / normaliser — but the order row is not):
+// a frozen snapshot of each row (the fields that were there before Telegram), plus Telegram_Chat_ID '' (an inert, blank column).
+const SNAPSHOT = {
+  website: { Order_ID: 'ORD-2026-0001', Channel: 'Website', Channel_Order_Ref: 'WEB-1049', Customer_Name: 'Meera Iyer', Customer_Phone: '+919881266540',
+    Items_Summary: '1x Paneer Tikka, 2x Tandoori Roti', Total_INR: 330, Delivery_Address: 'Royal Palms, Sus Road, Pune 411021', Status: 'Calling', Review_Sent: 'No', Telegram_Chat_ID: '' },
+  zomato: { Order_ID: 'ORD-2026-0001', Channel: 'Zomato', Channel_Order_Ref: '7781204', Customer_Name: 'Rohan Deshpande', Customer_Phone: '+919822011245',
+    Items_Summary: '2x Paneer Butter Masala, 4x Butter Naan', Total_INR: 786, Delivery_Address: 'Flat 302, Sai Heights, Baner Road, Pune 411045', Status: 'Calling', Review_Sent: 'No', Telegram_Chat_ID: '' },
+  swiggy: { Order_ID: 'ORD-2026-0001', Channel: 'Swiggy', Channel_Order_Ref: 'SWG-55120932', Customer_Name: 'Aditya Kale', Customer_Phone: '+919765400318',
+    Items_Summary: '1x Veg Thali, 1x Masala Chaas', Total_INR: 289, Delivery_Address: 'Office 5, Baner IT Park, Pune 411045', Status: 'Calling', Review_Sent: 'No', Telegram_Chat_ID: '' },
+};
+for (const ch of ['website', 'zomato', 'swiggy']) {
+  test(`ORDER_INTAKE ${ch}: the order row is unchanged by adding the Telegram channel (snapshot; Telegram_Chat_ID '' is inert)`, async () => {
+    const w = world(); await run(INTAKE, keyed(ch, sample('ORDER_INTAKE', ch)), w);
+    const o = { ...w.db.orders[0] }; delete o.Placed_At;   // the only time-dependent field
+    assert.deepEqual(o, SNAPSHOT[ch]);
+    assert.equal(o.Telegram_Chat_ID, '', 'the Telegram column is blank for a non-Telegram order — no behavioural effect');
+  });
+}
 
 for (const [label, body, flow] of [
   ['not an Indian mobile', keyed('website', { ...sample('ORDER_INTAKE', 'website'), customer_phone: '+447700900123' }), INTAKE],

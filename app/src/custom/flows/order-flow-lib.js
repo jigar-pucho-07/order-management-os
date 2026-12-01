@@ -7,8 +7,12 @@
 // The Website normaliser follows the n8n "Normalize Website Order" node; the Zomato and Swiggy field paths are the n8n's ASSUMED
 // partner shapes (not verified against a live partner payload — gap G1 in os.yaml).
 
-export const CHANNELS = ['Website', 'Zomato', 'Swiggy'];
-export const REF_PREFIX = { Website: 'WEB-', Zomato: 'ZOM-', Swiggy: 'SWG-' };
+// Telegram (owner-approved 1 Dec 2026): TELEGRAM_ORDER collects the order in a Telegram chat and HANDS IT OFF to this flow, so the
+// order is saved, numbered, de-duplicated, called (the customer tapped Confirm AND is called) and group-alerted ONCE, here — exactly
+// like Website / Zomato / Swiggy. Its body is {customer_name, customer_phone (already 91XXXXXXXXXX), items_summary (a string
+// "2x Paneer Butter Masala, 4x Butter Naan", built by the bot), total_amount (a number), delivery_address, telegram_chat_id, order_id}.
+export const CHANNELS = ['Website', 'Zomato', 'Swiggy', 'Telegram'];
+export const REF_PREFIX = { Website: 'WEB-', Zomato: 'ZOM-', Swiggy: 'SWG-', Telegram: 'TG-' };
 export const CANCEL_REASON = 'Customer did not confirm on the call';
 export const CALL_LANGUAGE = 'hi-IN';
 
@@ -125,12 +129,15 @@ const summary = (items, qtyKeys, nameKeys) => (Array.isArray(items) ? items : []
 /** The raw item lines of a channel's payload (counted by prepareIntake: none, or more than LIMITS.items, is refused). */
 export function itemsOf(channel, body) {
   const b = obj(body); if (channel === 'Website') return Array.isArray(b.items) ? b.items : [];
+  // Telegram hands over a ready-made items_summary string ("2x A, 3x B"), not an array: count its comma-separated lines.
+  if (channel === 'Telegram') return str(b.items_summary) ? str(b.items_summary).split(',').map((s) => s.trim()).filter(Boolean) : [];
   const o = Object.keys(obj(b.order)).length ? obj(b.order) : b; const it = channel === 'Zomato' ? o.items : (o.items || o.order_items);
   return Array.isArray(it) ? it : [];
 }
-/** The channel's own order id as sent ('' when missing - a Zomato / Swiggy order without one is refused: SA-12). */
+/** The channel's own order id as sent ('' when missing - a Zomato / Swiggy order without one is refused: SA-12). Website and Telegram
+ *  read a top-level order_id (TELEGRAM_ORDER sends TG-<chat>-<update>, its own idempotency key); a missing one is generated downstream. */
 export function channelRef(channel, body) {
-  const b = obj(body); if (channel === 'Website') return clean(b.order_id, LIMITS.ref);
+  const b = obj(body); if (channel === 'Website' || channel === 'Telegram') return clean(b.order_id, LIMITS.ref);
   const o = Object.keys(obj(b.order)).length ? obj(b.order) : b;
   return clean(channel === 'Zomato' ? (o.id || o.order_id) : (o.order_id || o.id), LIMITS.ref);
 }
@@ -141,6 +148,11 @@ export function normaliseOrder(channel, body, now = Date.now()) {
   if (channel === 'Website') {
     return { order_id: clean(b.order_id, LIMITS.ref) || REF_PREFIX.Website + now, source: 'Website', customer_name: clean(b.customer_name, LIMITS.name), customer_phone: clean(b.customer_phone, 40),
       items_summary: summary(b.items, ['qty', 'quantity'], ['name']), total_amount: b.total_amount || 0, delivery_address: clean(b.delivery_address, LIMITS.address) };
+  }
+  if (channel === 'Telegram') {
+    // the bot already built items_summary + total from the menu; read them straight through (cleaned to one line), and carry the chat id.
+    return { order_id: clean(b.order_id, LIMITS.ref) || REF_PREFIX.Telegram + now, source: 'Telegram', customer_name: clean(b.customer_name, LIMITS.name), customer_phone: clean(b.customer_phone, 40),
+      items_summary: clean(b.items_summary, 2000), total_amount: b.total_amount || 0, delivery_address: clean(b.delivery_address, LIMITS.address), telegram_chat_id: clean(b.telegram_chat_id, 40) };
   }
   const o = Object.keys(obj(b.order)).length ? obj(b.order) : b; const cu = obj(o.customer);
   if (channel === 'Zomato') {
@@ -158,8 +170,10 @@ export function orderRow(n, nowIso = new Date().toISOString()) {
     Delivery_Address: clean(n.delivery_address, LIMITS.address), Status: 'New', Review_Sent: 'No' };
 }
 
+// Telegram_Chat_ID rides on every prepare output (the order insert sends one column set for all channels): '' for Website / Zomato /
+// Swiggy (inert — a blank Telegram-only column), the chat id for a Telegram order. The other channels' insert is unchanged in effect.
 const BLANK_ORDER = { Order_ID: '', Placed_At: '', Channel: '', Channel_Order_Ref: '', Customer_Name: '', Customer_Phone: '', Items_Summary: '', Total_INR: 0,
-  Delivery_Address: '', Status: '', Review_Sent: '' };
+  Delivery_Address: '', Status: '', Review_Sent: '', Telegram_Chat_ID: '' };
 /** ORDER_INTAKE step_prepare. The channel's shared key is checked FIRST (header X-Order-Key or body.key, against constants
  *  intake_keys.<channel>; a placeholder key is closed): on a mismatch it returns at once - verdict 'unauthorised', every field blank and
  *  NO inbound token, so the order insert reaches the app without a token (403, nothing written) and the router answers 401. Then the
@@ -175,16 +189,18 @@ export function prepareIntake({ body, query, headers, keys, token, ownerChat, ki
   if (!configured(expected) || !safeEqual(given, expected)) return out('unauthorised', 'unauthorised');
   let size = Infinity; try { size = JSON.stringify(body ?? {}).length; } catch { /* unserialisable: refused */ }
   if (size > LIMITS.body) return out('invalid', `order body too large (over ${LIMITS.body} characters)`);
-  const row = orderRow(normaliseOrder(channel, body, now), new Date(now).toISOString()); const count = itemsOf(channel, body).length;
+  const norm = normaliseOrder(channel, body, now); const row = orderRow(norm, new Date(now).toISOString()); const count = itemsOf(channel, body).length;
+  // Website and Telegram generate an order id when none is sent; Zomato / Swiggy must carry theirs (SA-12).
   const error = !row.Customer_Phone ? 'customer phone is required' : !count ? 'items are required' : count > LIMITS.items ? `more than ${LIMITS.items} items`
-    : channel !== 'Website' && !channelRef(channel, body) ? `the ${channel} order id is required` : '';
+    : !['Website', 'Telegram'].includes(channel) && !channelRef(channel, body) ? `the ${channel} order id is required` : '';
   if (error) return out('invalid', error);
   const call_note = !INDIAN_MOBILE.test(row.Customer_Phone) ? 'the phone is not an Indian mobile number'
     : !configured(callbackSecret) ? 'callback_secret is not set in the flow constants' : '';
   const base = str(callbackUrl);
   const callback = `${base}${base.includes('?') ? '&' : '?'}ch=${encodeURIComponent(row.Channel)}&ref=${encodeURIComponent(row.Channel_Order_Ref)}&t=${callbackToken(callbackSecret, row.Channel, row.Channel_Order_Ref)}`;
   const summaryText = `${row.Channel} ${row.Channel_Order_Ref} · ${row.Customer_Name || 'no name'} · ${row.Customer_Phone} · Rs ${row.Total_INR}`;
-  return out('ok', '', row, { ...alertChats(ownerChat, kitchenChat), summary: summaryText, callable: call_note ? 'no' : 'yes', call_note, callback: call_note ? '' : callback });
+  return out('ok', '', row, { ...alertChats(ownerChat, kitchenChat), summary: summaryText, callable: call_note ? 'no' : 'yes', call_note, callback: call_note ? '' : callback,
+    Telegram_Chat_ID: clean(norm.telegram_chat_id, 40) });
 }
 
 /** A Telegram chat id counts only when someone set it: not empty and not a SET_IN_STUDIO_* placeholder. */

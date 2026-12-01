@@ -22,6 +22,7 @@ See `docs/custom-flows.md`.
 | `callback_url` | CALL_RESULT's webhook URL **+ `/sync`** (import CALL_RESULT first, publish it, copy its URL) |
 | `call_language` | `hi-IN` (the n8n's value) — `en-IN` / `mr-IN` are the other values the calls table accepts |
 | `intake_keys.website` / `.zomato` / `.swiggy` | one random key per channel, 32+ characters (`openssl rand -hex 32`). Give each channel only its own key; it sends it as header `X-Order-Key` (or body field `key`). A placeholder keeps that channel closed |
+| `intake_keys.telegram` | one random key, 32+ characters. **TELEGRAM_ORDER hands its order off with this key** — paste the SAME value into TELEGRAM_ORDER's `intake_key_telegram` constant. A placeholder keeps the Telegram hand-off closed (the bot tells the customer to retry) |
 
 ## Steps
 1. Import `ORDER_INTAKE.json`. Telegram steps (`step_kitchen_telegram`, `step_owner_telegram`, `step_kitchen_telegram_nc`, `step_owner_telegram_nc`): see *Telegram* below.
@@ -33,7 +34,7 @@ See `docs/custom-flows.md`.
    - **configure the agent to POST `{order_id, confirmed (true/false), transcript?, duration?}` to `callback_webhook` exactly as received**
      (query string `?ch=&ref=&t=` included), with `order_id` = the `order_id` it was given.
 3. Set the constants above. **Publish.**
-4. Point every channel at the one webhook URL, each with **its own key** in the `X-Order-Key` header (or `key` in the body). Channel = `body.channel` (`website` / `zomato` / `swiggy`) or `?channel=` on the URL; without either the payload shape decides (Swiggy: `order_items` / `grand_total`; Zomato: a nested `order`; else Website). The key must be the one of that channel. A website must post **from its server**, never from the browser (the key would be public).
+4. Point every channel at the one webhook URL, each with **its own key** in the `X-Order-Key` header (or `key` in the body). Channel = `body.channel` (`website` / `zomato` / `swiggy` / `telegram`) or `?channel=` on the URL; without either the payload shape decides (Swiggy: `order_items` / `grand_total`; Zomato: a nested `order`; else Website). The key must be the one of that channel. A website must post **from its server**, never from the browser (the key would be public). **Telegram** is the in-house hand-off: TELEGRAM_ORDER POSTs `{channel:'Telegram', …, items_summary, total_amount, telegram_chat_id, order_id}` with `intake_keys.telegram`; it is called and group-alerted exactly like the other channels (the order starts New).
 5. Alerts go to the two Telegram **group chats** in the constants — the Team page is no longer read for recipients. Without **both** chat ids no alert is sent: the order and call go ahead, the activity row (Level Warning) names the missing constant.
 6. Self-check: `step_prepare` and every `step_outcome*` start with `// @ts-nocheck`; the code after `// end lib` is under 15 lines.
 
@@ -145,6 +146,20 @@ See `docs/custom-flows.md`.
     "grand_total": 289,
     "delivery_address": "Office 5, Baner IT Park, Pune 411045"
   }
+}
+```
+
+### telegram
+```json
+{
+  "channel": "Telegram",
+  "order_id": "TG-584120377-900000007",
+  "customer_name": "Neha K",
+  "customer_phone": "919822033456",
+  "items_summary": "2x Paneer Butter Masala, 4x Butter Naan",
+  "total_amount": 740,
+  "delivery_address": "Flat 12, Baner Road, Pune 411045",
+  "telegram_chat_id": "584120377"
 }
 ```
 

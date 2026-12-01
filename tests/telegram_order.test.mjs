@@ -21,11 +21,19 @@ const { simulate, ServiceError } = await import(pathToFileURL(path.join(KIT, 'fl
 const FLOW_DIR = path.join(ROOT, 'workflows', 'TELEGRAM_ORDER');
 const load = () => JSON.parse(fs.readFileSync(path.join(FLOW_DIR, 'TELEGRAM_ORDER.json'), 'utf8'));
 const TOKEN = 'test-inbound-token-0123456789abcdef';
-const OWNER_CHAT = '-1001111111111', KITCHEN_CHAT = '-1002222222222';
-const configure = (flow, { chats = true } = {}) => {
-  let s = JSON.stringify(flow).replaceAll('/api/data/', '/api/door/').replaceAll('SET_IN_STUDIO_INBOUND_TOKEN', TOKEN);
-  if (chats) s = s.replaceAll('SET_IN_STUDIO_TELEGRAM_OWNER_CHAT_ID', OWNER_CHAT).replaceAll('SET_IN_STUDIO_TELEGRAM_KITCHEN_CHAT_ID', KITCHEN_CHAT);
-  return JSON.parse(s);
+const OWNER_CHAT = '-1001111111111', KITCHEN_CHAT = '-1002222222222';   // kept only for the converse-layer tests (converse ignores them now)
+// The hand-off target: TELEGRAM_ORDER POSTs the order to ORDER_INTAKE's webhook with the Telegram intake key. The flow file is not changed.
+const INTAKE_URL = 'https://intake.test/ORDER_INTAKE/sync';
+const INTAKE_KEY = 'test-key-telegram-0123456789abcdef';
+const configure = (flow) => JSON.parse(JSON.stringify(flow).replaceAll('/api/data/', '/api/door/').replaceAll('SET_IN_STUDIO_INBOUND_TOKEN', TOKEN)
+  .replaceAll('SET_IN_STUDIO_ORDER_INTAKE_WEBHOOK_URL', INTAKE_URL).replaceAll('SET_IN_STUDIO_INTAKE_KEY_TELEGRAM', INTAKE_KEY));
+// ORDER_INTAKE's synchronous answers (it returns respond "stop"): placed, already-placed (duplicate), or not accepted.
+const INTAKE = {
+  placed: { status: 200, headers: {}, body: { ok: true, Order_ID: 'ORD-2026-0888', Channel: 'Telegram', Status: 'Calling', call: 'requested' } },
+  duplicate: { status: 200, headers: {}, body: { ok: true, duplicate: true, Channel_Order_Ref: 'TG-dup' } },
+  unauthorised: { status: 401, headers: {}, body: { ok: false, error: 'unauthorised' } },
+  refused: { status: 422, headers: {}, body: { ok: false, error: 'the app refused the order', status: 500 } },
+  none: {},
 };
 
 // ── the seeded menu (spec) + one unavailable item ──
@@ -178,19 +186,33 @@ test('address: too long (> 200) or empty repeats the question; accepted → Step
 const READY = (over = {}) => SESSION({ Step: 'confirm', Delivery_Address: 'Flat 302, Sai Heights, Baner Road, Pune 411045',
   Cart: JSON.stringify([{ item_id: 'ITEM-2026-0001', name: 'Paneer Butter Masala', qty: 2, price: 280 }, { item_id: 'ITEM-2026-0007', name: 'Butter Naan', qty: 4, price: 45 }]), ...over });
 
-test('confirm: Confirm → action place with the order row exactly per the spec (Channel Telegram, Confirmed - Preparing, TG-<chat>-<update>)', () => {
+test('confirm: Confirm → action place with the ORDER_INTAKE hand-off body (lower-case fields, Channel added by the step; order_id TG-<chat>-<update>)', () => {
   const o = turn(READY(), 'Confirm', { id: 424242 });
   assert.equal(o.action, 'place');
+  // the body shape converse hands to the flow's step_handoff — no Channel / Status / Confirmed_At here (ORDER_INTAKE owns those)
   assert.deepEqual(o.order, {
-    Order_ID: '', Placed_At: '2026-12-01T12:30:00.000Z', Channel: 'Telegram', Channel_Order_Ref: `TG-${CHAT}-424242`, Customer_Name: 'Meera Iyer',
-    Customer_Phone: '919881266540', Items_Summary: '2x Paneer Butter Masala, 4x Butter Naan', Total_INR: 740,
-    Delivery_Address: 'Flat 302, Sai Heights, Baner Road, Pune 411045', Status: 'Confirmed - Preparing', Confirmed_At: '2026-12-01T12:30:00.000Z',
-    Telegram_Chat_ID: CHAT, Review_Sent: 'No' });
-  assert.deepEqual([o.session_id, o.alerts], ['TGS-2026-0007', 'yes']);
-  assert.match(o.confirm_head + 'ORD-X' + o.confirm_tail, /Order ID: ORD-X[\s\S]*Total: Rs 740/);
-  assert.match(o.kitchen_head + 'ORD-X' + o.kitchen_tail, /Order ID: ORD-X[\s\S]*2x Paneer Butter Masala, 4x Butter Naan/);
-  assert.match(o.owner_head + 'ORD-X' + o.owner_tail, /Meera Iyer \(919881266540\)/);
-  assert.deepEqual(o.done_markup, { remove_keyboard: true });
+    order_id: `TG-${CHAT}-424242`, customer_name: 'Meera Iyer', customer_phone: '919881266540',
+    items_summary: '2x Paneer Butter Masala, 4x Butter Naan', total_amount: 740, delivery_address: 'Flat 302, Sai Heights, Baner Road, Pune 411045', telegram_chat_id: CHAT });
+  assert.equal(o.session_id, 'TGS-2026-0007');
+  assert.match(o.summary, /TG-.*Meera Iyer.*919881266540.*2x Paneer Butter Masala, 4x Butter Naan.*Rs 740/);
+});
+
+test('handoffResult: ORDER_INTAKE placed → Order_ID + "call" message, keyboard removed, session done; duplicate → already placed; failed → retry, Confirm kept', () => {
+  const conv = turn(READY(), 'Confirm', { id: 55 });
+  const placed = T.handoffResult({ conv, handoff: { status: 200, body: { ok: true, Order_ID: 'ORD-2026-0888', Status: 'Calling' } } });
+  assert.deepEqual([placed.outcome, placed.done, placed.order_id], ['placed', 'yes', 'ORD-2026-0888']);
+  assert.match(placed.html, /ORD-2026-0888/); assert.match(placed.html, /call you shortly/i); assert.match(placed.html, /Total: Rs 740/);
+  assert.deepEqual(placed.reply_markup, { remove_keyboard: true });
+  const dup = T.handoffResult({ conv, handoff: { status: 200, body: { ok: true, duplicate: true } } });
+  assert.deepEqual([dup.outcome, dup.done, dup.order_id], ['duplicate', 'yes', '']); assert.match(dup.html, /already placed/i);
+  assert.deepEqual(dup.reply_markup, { remove_keyboard: true });
+  for (const handoff of [{ status: 401, body: { ok: false, error: 'unauthorised' } }, { status: 422, body: { ok: false } }, {}]) {
+    const f = T.handoffResult({ conv, handoff });
+    assert.deepEqual([f.outcome, f.done], ['failed', 'no'], JSON.stringify(handoff)); assert.match(f.html, /couldn't place your order/i);
+    assert.deepEqual(buttons(f.reply_markup), ['Confirm', 'Cancel'], 'Confirm kept so the customer can retry');
+  }
+  // the Order_ID in the placed message is escaped (defence in depth)
+  assert.ok(!T.handoffResult({ conv, handoff: { status: 200, body: { Order_ID: '<b>x' } } }).html.includes('<b>x'));
 });
 
 test('confirm: Cancel / unexpected input / an item gone unavailable', () => {
@@ -215,12 +237,15 @@ test('done: any message → the /start hint (naming the last order); no order is
   assert.deepEqual([o.action, o.session.Step], ['reply', 'done']); assert.match(o.reply_html, /\/start/); assert.match(o.reply_html, /ORD-2026-0420/);
 });
 
-test('every customer value is HTML-escaped in the replies and the alerts', () => {
+test('every customer value is HTML-escaped in the replies and the customer confirmation', () => {
   const evil = '<a href="x">Meera</a> & co';
   const n = turn(SESSION({ Step: 'name' }), evil); assert.ok(!n.reply_html.includes('<a href'), n.reply_html); assert.match(n.reply_html, /&lt;a href="x"&gt;Meera&lt;\/a&gt; &amp; co/);
+  // converse hands the RAW customer values to ORDER_INTAKE (it escapes them for its own alerts); the customer confirmation message is escaped here.
   const o = turn(READY({ Customer_Name: evil, Delivery_Address: '<b>Baner</b>' }), 'Confirm');
-  for (const k of ['confirm_tail', 'owner_tail', 'kitchen_tail']) { assert.ok(!o[k].includes('<a href') && !o[k].includes('<b>Baner'), k); }
-  assert.match(o.owner_tail, /&lt;b&gt;Baner&lt;\/b&gt;/);
+  assert.equal(o.order.customer_name, evil); assert.equal(o.order.delivery_address, '<b>Baner</b>');
+  const placed = T.handoffResult({ conv: o, handoff: { status: 200, body: { Order_ID: 'ORD-1' } } });
+  assert.ok(!placed.html.includes('<a href') && !placed.html.includes('<b>Baner'), placed.html);
+  assert.match(placed.html, /&lt;b&gt;Baner&lt;\/b&gt;/);
   const menu = MENU.map((x) => (x.Name === 'Raita' ? { ...x, Name: 'Raita <i>' } : x));
   assert.ok(!turn(SESSION({ Step: 'phone' }), '9881266540', { menu }).reply_html.includes('<i>'));
 });
@@ -244,11 +269,11 @@ test('replyOutcome: a saved session → the reply, no activity token; a refused 
 });
 
 // ═════════════ 3. the flow, run by flow_sim against fakes ═════════════
-const IDS = { telegram_sessions: ['Session_ID', 'TGS-'], orders: ['Order_ID', 'ORD-'], activity: ['Activity_ID', 'ACT-'], menu_items: ['Item_ID', 'ITEM-'] };
-function world({ sessions = [], menu = MENU, sessionsRead = 0, menuRead = 0, sessionWrite = 0, orderStatus = 0, orders = [] } = {}) {
-  const db = { telegram_sessions: sessions.map((r) => ({ ...r })), menu_items: menu.map((r) => ({ ...r })), orders: orders.map((r) => ({ ...r })), activity: [] };
-  const n = { telegram_sessions: 10, orders: 500, activity: 0, menu_items: 0 };
-  const sent = [], log = [], denied = [];
+const IDS = { telegram_sessions: ['Session_ID', 'TGS-'], activity: ['Activity_ID', 'ACT-'], menu_items: ['Item_ID', 'ITEM-'] };
+function world({ sessions = [], menu = MENU, sessionsRead = 0, menuRead = 0, sessionWrite = 0, intake = 'placed' } = {}) {
+  const db = { telegram_sessions: sessions.map((r) => ({ ...r })), menu_items: menu.map((r) => ({ ...r })), activity: [] };
+  const n = { telegram_sessions: 10, activity: 0, menu_items: 0 };
+  const sent = [], log = [], denied = [], handoffs = [];
   async function fake(piece, inputs, node) {
     if (piece === 'telegram-bot:send_text_message') {
       assert.equal(inputs.format, 'HTML', 'every Telegram send is HTML'); assert.equal(inputs.web_page_preview, false);
@@ -260,7 +285,18 @@ function world({ sessions = [], menu = MENU, sessionsRead = 0, menuRead = 0, ses
     if (piece !== 'http:send_request') throw new Error(`unexpected piece ${piece}`);
     assert.equal(node.settings.input.failureMode, 'continue_all');
     const answer = (status, body) => ({ status, headers: {}, body });
-    const url = String(inputs.url || ''); assert.ok(url.includes('/api/door/'), url);
+    const url = String(inputs.url || '');
+    // the hand-off to ORDER_INTAKE (not /api/data): assert the key header + the body shape, answer as ORDER_INTAKE would
+    if (url.includes('intake.test')) {
+      assert.equal(node.name, 'step_handoff'); log.push('POST handoff');
+      assert.equal(String(inputs.headers['X-Order-Key']), INTAKE_KEY, 'the hand-off carries the Telegram intake key in X-Order-Key');
+      const payload = inputs.body.data;   // validate_flow: an http json body is {data: <payload>}; the posted body IS body.data
+      assert.equal(payload.channel, 'Telegram'); assert.equal(payload.key, INTAKE_KEY);
+      for (const k of ['customer_name', 'customer_phone', 'items_summary', 'total_amount', 'delivery_address', 'telegram_chat_id', 'order_id']) assert.ok(k in payload, `hand-off body is missing ${k}`);
+      handoffs.push(payload);
+      const r = INTAKE[intake]; return r && 'status' in r ? { status: r.status, headers: {}, body: r.body } : {};
+    }
+    assert.ok(url.includes('/api/door/'), url);
     const entity = url.split('/api/door/')[1].split(/[?/]/)[0]; assert.ok(IDS[entity], entity);
     const [idc, prefix] = IDS[entity]; const m = String(inputs.method).toUpperCase();
     if (inputs.headers.Authorization !== `Bearer ${TOKEN}`) { denied.push(`${m} ${entity}`); return answer(403, { error: 'closed' }); }
@@ -268,12 +304,10 @@ function world({ sessions = [], menu = MENU, sessionsRead = 0, menuRead = 0, ses
       const forced = entity === 'telegram_sessions' ? sessionsRead : entity === 'menu_items' ? menuRead : 0;
       return forced ? answer(forced, { error: 'failed' }) : answer(200, db[entity].map((r) => ({ ...r })));
     }
-    assert.ok(entity !== 'menu_items', 'the flow never writes the menu');
+    assert.ok(entity !== 'menu_items' && entity !== 'orders', `the flow never writes ${entity} (ORDER_INTAKE saves the order)`);
     const data = Object.fromEntries(Object.entries(inputs.body.data).filter(([, v]) => v !== undefined));
     if (entity === 'telegram_sessions' && sessionWrite) return answer(sessionWrite, { error: 'failed' });
     if (m === 'POST') {
-      if (entity === 'orders' && orderStatus) return answer(orderStatus, { ok: false, error: 'refused' });
-      if (entity === 'orders' && db.orders.some((o) => o.Channel === data.Channel && o.Channel_Order_Ref === data.Channel_Order_Ref)) return answer(409, { ok: false, errors: { Channel: 'already exists' } });
       if (entity === 'telegram_sessions' && db.telegram_sessions.some((r) => r.Chat_ID === data.Chat_ID)) return answer(409, { ok: false, errors: { Chat_ID: 'already exists' } });
       const row = { ...data, [idc]: data[idc] || `${prefix}2026-${String(++n[entity]).padStart(4, '0')}` };
       db[entity].push(row); log.push(`POST ${entity}`); return answer(201, [row]);
@@ -285,7 +319,7 @@ function world({ sessions = [], menu = MENU, sessionsRead = 0, menuRead = 0, ses
     }
     throw new Error(`unexpected ${m}`);
   }
-  return { db, sent, log, denied, fake };
+  return { db, sent, log, denied, handoffs, fake };
 }
 const FLOW = () => configure(load());
 const run = async (w, update, flow = FLOW()) => {
@@ -329,45 +363,39 @@ test('flow: the session (or menu) read fails (500) → Error activity + a safe r
   }
 });
 
-test('flow place: order 201 → session done (Order_ID), activity Info, THEN Telegram customer → kitchen → owner (escaped HTML), Return', async () => {
+test('flow place: hand off to ORDER_INTAKE (key header + body) → placed → session done (Order_ID) → tell the customer; NO order insert, NO group alert here', async () => {
   const w = world({ sessions: [READY({ Customer_Name: 'Meera <b>I</b>' })] });
   const { res } = await run(w, upd('Confirm', { id: 31337 }));
-  assert.deepEqual(w.log, ['POST orders', 'PATCH telegram_sessions', 'POST activity', `TG ${CHAT}`, `TG ${KITCHEN_CHAT}`, `TG ${OWNER_CHAT}`]);
-  const o = w.db.orders[0];
-  assert.deepEqual([o.Order_ID, o.Channel, o.Channel_Order_Ref, o.Status, o.Total_INR, o.Telegram_Chat_ID, o.Items_Summary, o.Review_Sent],
-    ['ORD-2026-0501', 'Telegram', `TG-${CHAT}-31337`, 'Confirmed - Preparing', 740, CHAT, '2x Paneer Butter Masala, 4x Butter Naan', 'No']);
-  assert.deepEqual([w.db.telegram_sessions[0].Step, w.db.telegram_sessions[0].Order_ID], ['done', 'ORD-2026-0501']);
-  assert.deepEqual([w.db.activity[0].Level, w.db.activity[0].Order_ID, w.db.activity[0].Source], ['Info', 'ORD-2026-0501', 'TELEGRAM_ORDER']);
-  const [cust, kitchen, owner] = w.sent;
-  assert.match(cust.message, /Order ID: ORD-2026-0501/); assert.deepEqual(cust.reply_markup, { remove_keyboard: true });
-  assert.match(kitchen.message, /ORD-2026-0501[\s\S]*2x Paneer Butter Masala, 4x Butter Naan/); assert.equal(kitchen.reply_markup, undefined);
-  assert.match(owner.message, /Meera &lt;b&gt;I&lt;\/b&gt;/); assert.ok(!owner.message.includes('<b>I</b>'));
-  assert.deepEqual([res.ok, res.Order_ID], [true, 'ORD-2026-0501']);
+  assert.deepEqual(w.log, ['POST handoff', 'PATCH telegram_sessions', `TG ${CHAT}`], 'handoff → session done → customer; no orders / activity / group sends');
+  assert.equal(w.handoffs.length, 1);
+  assert.deepEqual([w.handoffs[0].channel, w.handoffs[0].order_id, w.handoffs[0].customer_phone, w.handoffs[0].total_amount, w.handoffs[0].telegram_chat_id],
+    ['Telegram', `TG-${CHAT}-31337`, '919881266540', 740, CHAT]);
+  assert.equal(w.handoffs[0].customer_name, 'Meera <b>I</b>', 'the raw name is handed to ORDER_INTAKE (it escapes for its own alerts)');
+  assert.deepEqual([w.db.telegram_sessions[0].Step, w.db.telegram_sessions[0].Order_ID], ['done', 'ORD-2026-0888']);
+  assert.equal(w.db.activity.length, 0, 'TELEGRAM_ORDER writes no activity on the place path');
+  assert.deepEqual(w.sent.map((s) => s.chat_id), [CHAT], 'only the customer is messaged — no kitchen / owner send');
+  assert.match(w.sent[0].message, /ORD-2026-0888/); assert.match(w.sent[0].message, /call you shortly/i); assert.deepEqual(w.sent[0].reply_markup, { remove_keyboard: true });
+  assert.deepEqual([res.ok, res.outcome, res.Order_ID], [true, 'placed', 'ORD-2026-0888']);
 });
 
-test('flow place: order 409 (Telegram retried the update) → session done, the customer told it is confirmed, NO group alerts', async () => {
-  const w = world({ sessions: [READY()], orders: [{ Order_ID: 'ORD-2026-0499', Channel: 'Telegram', Channel_Order_Ref: `TG-${CHAT}-777` }] });
+test('flow place: ORDER_INTAKE answers duplicate (409 → ok duplicate) → session done, the customer told already placed; no retry', async () => {
+  const w = world({ sessions: [READY()], intake: 'duplicate' });
   const { res } = await run(w, upd('Confirm', { id: 777 }));
-  assert.deepEqual(w.log, ['PATCH telegram_sessions', `TG ${CHAT}`]);
-  assert.equal(w.db.orders.length, 1); assert.equal(w.db.telegram_sessions[0].Step, 'done');
-  assert.match(w.sent[0].message, /already confirmed/i); assert.deepEqual([res.ok, res.duplicate], [true, true]);
+  assert.deepEqual(w.log, ['POST handoff', 'PATCH telegram_sessions', `TG ${CHAT}`]);
+  assert.equal(w.db.telegram_sessions[0].Step, 'done');
+  assert.match(w.sent[0].message, /already placed/i); assert.deepEqual([res.ok, res.outcome], [true, 'duplicate']);
 });
 
-test('flow place: order refused (500) → activity Error, the customer told sorry (Confirm keyboard kept); session stays at confirm; no group alerts', async () => {
-  const w = world({ sessions: [READY()], orderStatus: 500 });
-  const { res } = await run(w, upd('Confirm'));
-  assert.deepEqual(w.log, ['POST activity', `TG ${CHAT}`]);
-  assert.equal(w.db.activity[0].Level, 'Error'); assert.match(w.db.activity[0].Detail, /HTTP 500/);
-  assert.match(w.sent[0].message, /could not save/i); assert.deepEqual(buttons(w.sent[0].reply_markup), ['Confirm', 'Cancel']);
-  assert.equal(w.db.telegram_sessions[0].Step, 'confirm'); assert.equal(res.ok, false);
-});
-
-test('flow place with the group chat ids still placeholders → order saved, activity Warning, customer told; no group sends', async () => {
-  const w = world({ sessions: [READY()] });
-  await run(w, upd('Confirm'), configure(load(), { chats: false }));
-  assert.deepEqual(w.log, ['POST orders', 'PATCH telegram_sessions', 'POST activity', `TG ${CHAT}`]);
-  assert.equal(w.db.activity[0].Level, 'Warning'); assert.match(w.db.activity[0].Detail, /telegram_kitchen_chat_id/);
-});
+for (const intake of ['unauthorised', 'refused', 'none']) {
+  test(`flow place: ORDER_INTAKE did not accept (${intake}) → the customer told to retry (Confirm kept); session NOT marked done; nothing written here`, async () => {
+    const w = world({ sessions: [READY()], intake });
+    const { res } = await run(w, upd('Confirm'));
+    assert.deepEqual(w.log, ['POST handoff', `TG ${CHAT}`], 'no session write, no activity');
+    assert.equal(w.db.telegram_sessions[0].Step, 'confirm', 'the session stays at confirm so the customer can retry');
+    assert.match(w.sent[0].message, /couldn't place your order/i); assert.deepEqual(buttons(w.sent[0].reply_markup), ['Confirm', 'Cancel']);
+    assert.equal(res.ok, false); assert.equal(res.outcome, 'failed');
+  });
+}
 
 test('flow: ignored updates (group chat, bot sender, no message) → Return ignored; nothing read-dependent written, nothing sent', async () => {
   for (const u of [upd('hi', { type: 'group', chat: '-100555' }), upd('hi', { bot: true }), { update_id: 5, callback_query: { id: '1', data: 'x' } }]) {
@@ -376,16 +404,16 @@ test('flow: ignored updates (group chat, bot sender, no message) → Return igno
   }
 });
 
-test('flow: a whole conversation through the real flow — /start → name → Share phone → items → Done → address → Confirm', async () => {
+test('flow: a whole conversation through the real flow — /start → name → Share phone → items → Done → address → Confirm → hand off', async () => {
   const w = world(); const flow = FLOW();
   for (const [text, opts] of [['/start'], ['Meera Iyer'], [undefined, { contact: '+919881266540' }], ['2 x Paneer Butter Masala'], ['Butter Naan'],
     ['7 3'], ['Done'], ['Royal Palms, Sus Road, Pune 411021'], ['Confirm']]) await run(w, upd(text, opts), flow);
-  const o = w.db.orders[0];
-  assert.deepEqual([o.Customer_Name, o.Customer_Phone, o.Items_Summary, o.Total_INR, o.Delivery_Address],
+  assert.equal(w.handoffs.length, 1);
+  assert.deepEqual([w.handoffs[0].customer_name, w.handoffs[0].customer_phone, w.handoffs[0].items_summary, w.handoffs[0].total_amount, w.handoffs[0].delivery_address],
     ['Meera Iyer', '919881266540', '2x Paneer Butter Masala, 4x Butter Naan', 740, 'Royal Palms, Sus Road, Pune 411021']);
   assert.equal(w.db.telegram_sessions.length, 1); assert.equal(w.db.telegram_sessions[0].Step, 'done');
-  assert.equal(w.sent.filter((s) => s.chat_id === KITCHEN_CHAT).length, 1);
   assert.ok(w.sent.filter((s) => s.chat_id === CHAT).every((s) => s.reply_markup), 'every customer message carries a keyboard (or removes it)');
+  assert.deepEqual(w.log.filter((l) => /orders|handoff/.test(l)), ['POST handoff'], 'exactly one hand-off, no order insert');
 });
 
 test('the unmodified flow runs on flow_sim\'s own /api/data door with every sample, no wiring failure', async () => {
@@ -424,7 +452,8 @@ test('structure: the trigger is the owner export\'s Telegram trigger (portable a
 
 test('structure: Telegram steps — HTML, portable auth, CODE-built message; customer sends carry reply_markup, group sends do not', () => {
   const tg = allNodes(load()).filter((x) => x.type === 'PIECE' && x.settings?.pieceName === '@puchoaistudio/tool-telegram-bot');
-  assert.ok(tg.length >= 6);
+  assert.ok(tg.length >= 5, `${tg.length} Telegram steps`);
+  assert.ok(!tg.some((x) => /kitchen|owner/.test(x.name)), 'no kitchen / owner send — ORDER_INTAKE alerts the groups now');
   for (const x of tg) {
     const i = x.settings.input;
     assert.deepEqual([x.settings.actionName, i.auth, i.format, i.web_page_preview], ['send_text_message', '', 'HTML', false], x.name);
@@ -437,7 +466,7 @@ test('structure: Telegram steps — HTML, portable auth, CODE-built message; cus
 });
 
 test('structure: every path ends in a Return, ≤ 14 steps, no two CODE in a row, no router inside a router; Telegram after every write', () => {
-  const ps = pathsOf(load()); assert.ok(ps.length >= 9, String(ps.length));
+  const ps = pathsOf(load()); assert.ok(ps.length >= 7, String(ps.length));
   for (const p of ps) {
     const names = p.map((x) => x.name).join(' → ');
     assert.equal(p.at(-1).settings?.actionName, 'return_response', names); assert.ok(p.length <= 14, `${p.length}: ${names}`);

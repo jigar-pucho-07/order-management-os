@@ -112,13 +112,14 @@ def order_intake():
     O = lambda k: ref("step_order_insert", "body", 0, k)      # the row the app wrote (numbered) — every later step reads it
     P = lambda k: ref("step_prepare", k)
     ST = ref("step_order_insert", "status")
-    t = webhook_trigger("Order arrives — Website, Zomato or Swiggy (channel in body.channel or ?channel=; key in X-Order-Key or body.key)")
+    t = webhook_trigger("Order arrives — Website, Zomato, Swiggy or Telegram (channel in body.channel or ?channel=; key in X-Order-Key or body.key)")
     consts = constants(K, {**COMMON_CONSTS, "flow": "ORDER_INTAKE",
                            "callback_url": "SET_IN_STUDIO_CALL_RESULT_WEBHOOK_URL",           # CALL_RESULT's webhook URL + /sync
                            "call_language": "hi-IN",
                            "intake_keys": {"website": "SET_IN_STUDIO_INTAKE_KEY_WEBSITE", "zomato": "SET_IN_STUDIO_INTAKE_KEY_ZOMATO",   # SA-01: one shared
-                                           "swiggy": "SET_IN_STUDIO_INTAKE_KEY_SWIGGY"}},                                                # key per channel
-                       "Constants — app URL, token, Telegram owner + kitchen group chat ids, callback URL + secret, channel keys")
+                                           "swiggy": "SET_IN_STUDIO_INTAKE_KEY_SWIGGY",                                                  # key per channel
+                                           "telegram": "SET_IN_STUDIO_INTAKE_KEY_TELEGRAM"}},  # TELEGRAM_ORDER hands its order off with this key
+                       "Constants — app URL, token, Telegram owner + kitchen group chat ids, callback URL + secret, channel keys (incl. Telegram)")
     prep = lib_node("step_prepare", """
 // the channel key is checked first (prepareIntake): no match -> verdict 'unauthorised', no inbound token for the insert, nothing used
 export const code = async (inputs) => prepareIntake({ body: inputs.body, query: inputs.query, headers: inputs.headers, keys: inputs.keys,
@@ -127,10 +128,12 @@ export const code = async (inputs) => prepareIntake({ body: inputs.body, query: 
          "keys": C("intake_keys"), "token": C("inbound_token"), "owner_chat": C("telegram_owner_chat_id"), "kitchen_chat": C("telegram_kitchen_chat_id"),
          "callback_url": C("callback_url"), "callback_secret": C("callback_secret")},
         "Check the channel key FIRST, then normalise + check the order (phone, items, ids, caps), both Telegram chats or none, call or not, signed callback (CODE)")
-    cols = ["Placed_At", "Channel", "Channel_Order_Ref", "Customer_Name", "Customer_Phone", "Items_Summary", "Total_INR", "Delivery_Address", "Status", "Review_Sent"]
+    # Telegram_Chat_ID is sent on EVERY channel's insert ('' for Website / Zomato / Swiggy — an inert, blank Telegram-only column; the
+    # chat id for a Telegram order): one column set, the other channels' insert unchanged in effect (os.yaml R21, column already migrated).
+    cols = ["Placed_At", "Channel", "Channel_Order_Ref", "Customer_Name", "Customer_Phone", "Items_Summary", "Total_INR", "Delivery_Address", "Status", "Review_Sent", "Telegram_Chat_ID"]
     ins = insert("step_order_insert", "orders", {"Order_ID": "", **{c: P(c) for c in cols}},
-                 "Log the order (Status New; Order_ID numbered by the app; a retry answers 409; no inbound token unless step_prepare verified "
-                 "the key and the order → 401/403, nothing written). Every answer is data: the router reads its status", token=P("inbound_token"))
+                 "Log the order (Status New; Channel Telegram carries Telegram_Chat_ID; Order_ID numbered by the app; a retry answers 409; no "
+                 "inbound token unless step_prepare verified the key and the order → 401/403, nothing written). Every answer is data: the router reads its status", token=P("inbound_token"))
     deny = respond("step_unauthorised_done", DENIED, "Return 401: wrong or missing channel key (nothing written or sent)", status=401)
     invalid = respond("step_invalid_done", {"ok": False, "error": P("error"), "Channel": P("Channel")}, "Return 400: order refused (nothing written or sent)", status=400)
     dup_done = respond("step_duplicate_done", {"ok": True, "duplicate": True, "message": "Order already logged — nothing re-sent, no new call",
@@ -189,7 +192,7 @@ export const code = async (inputs) => intakeOutcome({ order: inputs.order, skip:
         ("logged, no call, no alerts", logged, tail("_ncna", False, False)),
         ("refused", None, chain(ref_act, ref_done))])
     chain(t, consts, prep, ins, rt)
-    return flow("ORDER_INTAKE", "Order intake: one webhook for Website / Zomato / Swiggy → key check + normalise (code) → log the order → router on the app's "
+    return flow("ORDER_INTAKE", "Order intake: one webhook for Website / Zomato / Swiggy / Telegram → key check + normalise (code) → log the order → router on the app's "
                 "answer → Pucho AI Calling Agent confirmation call → calls row, order Calling, activity row → Telegram kitchen + owner groups LAST. No step "
                 "continues on failure; every http answer is data (failureMode continue_all). Built by tools/build_order_flows.py.", t,
                 ["webhook", "http", "ai-voice-call", "telegram-bot"])
@@ -348,28 +351,23 @@ def telegram_kb(n, chat_ref, message_ref, markup_ref, disp):
 
 def telegram_order():
     V = lambda *k: ref("step_converse", *k)
-    ST = ref("step_order_insert", "status")
-    OID = ref("step_order_insert", "body", 0, "Order_ID")
     CHAT = V("chat_id")
     SESSION_COLS = ["Chat_ID", "Telegram_Name", "Step", "Customer_Name", "Customer_Phone", "Delivery_Address", "Cart", "Updated_At", "Order_ID"]
-    ORDER_COLS = ["Order_ID", "Placed_At", "Channel", "Channel_Order_Ref", "Customer_Name", "Customer_Phone", "Items_Summary", "Total_INR",
-                  "Delivery_Address", "Status", "Confirmed_At", "Telegram_Chat_ID", "Review_Sent"]
     act = lambda n, data, disp, token=None: insert(n, "activity", {"Activity_ID": "", "Source": "TELEGRAM_ORDER", **data}, disp, token=token)
     t = telegram_trigger()
     consts = constants(K, {"app_url": "SET_IN_STUDIO_APP_URL", "inbound_token": TOKEN_PLACEHOLDER, "company_name": "SET_IN_STUDIO_COMPANY_NAME",
-                           "telegram_owner_chat_id": OWNER_CHAT_PLACEHOLDER, "telegram_kitchen_chat_id": KITCHEN_CHAT_PLACEHOLDER,
+                           "order_intake_webhook_url": "SET_IN_STUDIO_ORDER_INTAKE_WEBHOOK_URL", "intake_key_telegram": "SET_IN_STUDIO_INTAKE_KEY_TELEGRAM",
                            "flow": "TELEGRAM_ORDER", "limits": {"lines": 20, "qty": 20, "name": 80, "address": 200}},
-                       "Constants — app URL, token, restaurant name, Telegram owner + kitchen group chat ids, limits")
+                       "Constants — app URL, token (for the session reads / writes), restaurant name, ORDER_INTAKE webhook URL + Telegram intake key, limits")
     sess = read("step_session_read", "telegram_sessions", "Read the Telegram chats (this chat's session); every answer is data — non-2xx = unavailable")
     menu = read("step_menu_read", "menu_items", "Read the menu (only Available items are offered; prices come from here)")
     conv = tg_lib_node("step_converse", """
-// the whole turn: /start, name, phone, items, address, confirm — the next step, the session row, the reply + keyboard, or the order
-export const code = async (inputs) => converse({ update: inputs.update, sessions: inputs.sessions, menu: inputs.menu, ownerChat: inputs.owner_chat,
-  kitchenChat: inputs.kitchen_chat, companyName: inputs.company, limits: inputs.limits });""",
-        {"update": "{{trigger}}", "sessions": "{{step_session_read}}", "menu": "{{step_menu_read}}", "owner_chat": C("telegram_owner_chat_id"),
-         "kitchen_chat": C("telegram_kitchen_chat_id"), "company": C("company_name"), "limits": C("limits")},
-        "Converse (state machine, no AI): read the Update, find the chat's session, decide the next step + reply keyboard, or the order "
-        "(total = Σ qty × menu price); every customer value HTML-escaped (CODE)")
+// the whole turn: /start, name, phone, items, address, confirm — the next step, the session row, the reply + keyboard, or the order to hand off
+export const code = async (inputs) => converse({ update: inputs.update, sessions: inputs.sessions, menu: inputs.menu,
+  companyName: inputs.company, limits: inputs.limits });""",
+        {"update": "{{trigger}}", "sessions": "{{step_session_read}}", "menu": "{{step_menu_read}}", "company": C("company_name"), "limits": C("limits")},
+        "Converse (state machine, no AI): read the Update, find the chat's session, decide the next step + reply keyboard, or the order to "
+        "hand off (total = Σ qty × menu price); every customer value HTML-escaped (CODE)")
 
     # ── r1: what this message needs ──
     ignored = respond("step_ignored_done", {"ok": True, "ignored": True, "reason": V("reason")}, "Return: ignored (group chat, bot, not a message) — nothing written or sent")
@@ -404,47 +402,43 @@ export const code = async (inputs) => replyOutcome({{ conv: inputs.conv, write: 
         ("place the order", TEXT_IS(V("action"), "place"), None),
         ("anything else", None, other)])
 
-    # ── place: the order first, then r2 on the app's answer (sequential, not nested) ──
-    order = insert("step_order_insert", "orders", {c: V("order", c) for c in ORDER_COLS},
-                   "Save the order: Channel Telegram, Status Confirmed - Preparing, Confirmed_At, Total_INR (code), Telegram_Chat_ID; "
-                   "Channel_Order_Ref TG-<chat>-<update> — a Telegram retry of the same update answers 409. Every answer is data")
-    def placed(sfx, alerts):
-        steps = [patch(f"step_session_done{sfx}", "telegram_sessions", "Session_ID", V("session_id"), {"Step": "done", "Order_ID": OID, "Updated_At": V("At")},
-                       "Session → done, Order_ID = the order just saved"),
-                 act(f"step_placed_activity{sfx}", {"At": V("At"), "Order_ID": OID,
-                     "Event": "New Telegram order — kitchen and owner alerted" if alerts else "New Telegram order — no group alert sent (chat ids not set)",
-                     "Detail": V("summary") if alerts else f"{V('act_detail')} · {V('summary')}", "Level": "Info" if alerts else "Warning"},
-                     "Log the order (activity) — BEFORE any Telegram"),
-                 telegram_kb(f"step_customer_telegram{sfx}", CHAT, V("confirm_head") + OID + V("confirm_tail"), V("done_markup"),
-                             "Telegram the customer: order confirmed (Order ID, items, total, address); keyboard removed")]
-        if alerts:
-            steps += [telegram(f"step_kitchen_telegram{sfx}", V("kitchen_chat"), V("kitchen_head") + OID + V("kitchen_tail"), "Telegram the kitchen group: start preparing"),
-                      telegram(f"step_owner_telegram{sfx}", V("owner_chat"), V("owner_head") + OID + V("owner_tail"), "Telegram the owner group: new Telegram order (last)")]
-        sent = "sent" if alerts else "not sent"
-        steps.append(respond(f"step_placed_done{sfx}", {"ok": True, "Order_ID": OID, "Channel_Order_Ref": V("order", "Channel_Order_Ref"), "telegram_customer": "sent",
-                                                         "telegram_kitchen": sent, "telegram_owner": sent}, "Return: order placed" + ("" if alerts else ", no group alerts")))
-        return chain(*steps)
-    dup = chain(patch("step_session_done_dup", "telegram_sessions", "Session_ID", V("session_id"), {"Step": "done", "Updated_At": V("At")},
-                      "Session → done (the order was saved by an earlier delivery of this update)"),
-                telegram_kb("step_dup_telegram", CHAT, V("dup_html"), V("done_markup"), "Telegram the customer: already confirmed (no group alerts — they went with the first save)"),
-                respond("step_dup_done", {"ok": True, "duplicate": True, "Channel_Order_Ref": V("order", "Channel_Order_Ref")}, "Return: already placed (409)"))
-    refused = chain(act("step_refused_activity", {"At": V("At"), "Order_ID": "", "Event": "Telegram order refused by the app — customer asked to tap Confirm again",
-                        "Detail": f"HTTP {ST} · {V('summary')}", "Level": "Error"}, "Log the refusal (activity, Level Error); the session stays at confirm"),
-                    telegram_kb("step_refused_telegram", CHAT, V("sorry_html"), V("sorry_markup"), "Telegram the customer: sorry, could not save — tap Confirm again (last)"),
-                    respond("step_refused_done", {"ok": False, "error": "the app refused the order", "status": ST, "Channel_Order_Ref": V("order", "Channel_Order_Ref")},
-                            "Return: refused (the app's status in the body)"))
-    saved = is2xx(ST) + [EXISTS(OID)]
-    r2 = router("step_order_router", "Order saved (group chats set or not), already placed (409), or refused?", [
-        ("placed + alerts", saved + [TEXT_IS(V("alerts"), "yes")], placed("", True)),
-        ("placed, no group chats", saved, placed("_na", False)),
-        ("already placed (409)", is_status(ST, 409), dup),
-        ("refused", None, refused)])
+    # ── place: HAND THE ORDER OFF to ORDER_INTAKE (one webhook POST, Channel Telegram), then r2 on ORDER_INTAKE's synchronous answer ──
+    # ORDER_INTAKE saves / numbers / de-duplicates the order, calls the customer (the Pucho AI Calling Agent) and alerts the groups. The
+    # key goes in the X-Order-Key header AND the body (prepareIntake reads either). The posted body is body.data (validate_flow R: http
+    # body must be {"data": <json>}). order_id = TG-<chat>-<update> is the idempotency key ORDER_INTAKE de-duplicates on (a retry → 409).
+    X = lambda k: ref("step_handoff_outcome", k)
+    intake_hdr = {"Content-Type": "application/json", "X-Order-Key": C("intake_key_telegram"), "X-Flow": C("flow")}
+    handoff = http("step_handoff", "POST", C("order_intake_webhook_url"),
+                   {"channel": "Telegram", "key": C("intake_key_telegram"), "customer_name": V("order", "customer_name"), "customer_phone": V("order", "customer_phone"),
+                    "items_summary": V("order", "items_summary"), "total_amount": V("order", "total_amount"), "delivery_address": V("order", "delivery_address"),
+                    "telegram_chat_id": V("order", "telegram_chat_id"), "order_id": V("order", "order_id")}, hdr=intake_hdr,
+                   disp="Hand the order to ORDER_INTAKE (POST its webhook, Channel Telegram, key in X-Order-Key). ORDER_INTAKE saves, numbers, "
+                        "de-duplicates, CALLS the customer and alerts the groups — ONCE, there. Its Return (respond stop) is this step's answer")
+    outcome = tg_lib_node("step_handoff_outcome", """
+// read ORDER_INTAKE's answer: placed (Order_ID) / already placed (duplicate) / failed — the customer reply + keyboard, and whether the chat is done
+export const code = async (inputs) => handoffResult({ conv: inputs.conv, handoff: inputs.handoff });""",
+        {"conv": "{{step_converse}}", "handoff": "{{step_handoff}}"},
+        "What ORDER_INTAKE answered: order placed (Order_ID + a call coming) / already placed / could not place; the customer's HTML reply (CODE)")
+    done = chain(patch("step_session_done", "telegram_sessions", "Session_ID", V("session_id"), {"Step": "done", "Order_ID": X("order_id"), "Updated_At": V("At")},
+                       "Session → done, Order_ID = the number ORDER_INTAKE gave (blank when it was a duplicate)"),
+                 telegram_kb("step_customer_telegram", CHAT, X("html"), X("reply_markup"),
+                             "Telegram the customer: order placed — we'll call you shortly to confirm (or: already placed); keyboard removed (last)"),
+                 respond("step_placed_done", {"ok": True, "outcome": X("outcome"), "Order_ID": X("order_id"), "chat_id": CHAT},
+                         "Return: handed to ORDER_INTAKE — placed or already placed (it saved, numbered, called and alerted)"))
+    failed = chain(telegram_kb("step_customer_telegram_fail", CHAT, X("html"), X("reply_markup"),
+                               "Telegram the customer: sorry, could not place — tap Confirm again or /start (session stays at confirm; last)"),
+                   respond("step_failed_done", {"ok": False, "outcome": X("outcome"), "chat_id": CHAT},
+                           "Return: ORDER_INTAKE did not accept the order (401 / 400 / 422 / 5xx / no answer) — session kept at confirm so the customer can retry"))
+    r2 = router("step_order_router", "ORDER_INTAKE accepted the order (placed or already placed), or not?", [
+        ("placed or already placed", TEXT_IS(X("done"), "yes"), done),
+        ("not accepted", None, failed)])
     chain(t, consts, sess, menu, conv, r1)
-    r1["nextAction"] = chain(order, r2)
-    return flow("TELEGRAM_ORDER", "Telegram ordering bot: new Telegram message → constants → read the chat's session + the menu → converse (code state machine, "
-                "no AI) → reply (save the session, then the next question with a reply keyboard) or place (save the order → on the app's answer: session done, "
-                "activity, Telegram customer → kitchen → owner LAST; 409 = already placed; refused = Error + sorry). No step continues on failure; every http "
-                "answer is data (failureMode continue_all). Built by tools/build_order_flows.py.", t, ["telegram-bot", "http", "webhook"])
+    r1["nextAction"] = chain(handoff, outcome, r2)
+    return flow("TELEGRAM_ORDER", "Telegram ordering bot (collect + hand off): new Telegram message → constants → read the chat's session + the menu → converse "
+                "(code state machine, no AI) → reply (save the session, then the next question with a reply keyboard) or place (HAND the order to ORDER_INTAKE's "
+                "webhook → on its answer: session done + tell the customer the Order_ID + a call is coming; already placed → tell them; not accepted → sorry, keep "
+                "confirm). ORDER_INTAKE alone saves, numbers, calls and group-alerts. No step continues on failure; every http answer is data (failureMode "
+                "continue_all). Built by tools/build_order_flows.py.", t, ["telegram-bot", "http", "webhook"])
 
 TG_SAMPLES = {
     "start": {"update_id": 900000001, "message": {"message_id": 11, "date": 1796000000, "chat": {"id": 584120377, "type": "private", "first_name": "Neha"},
@@ -468,10 +462,13 @@ TG_VERIFY = [
     "one_time_keyboard} / {remove_keyboard: true}); if Studio wants a JSON string, the keyboards do not show — check the first reply",
     "VERIFY-ON-IMPORT: a tapped reply-keyboard button arrives as an ordinary message whose text is the label; Share phone (request_contact) arrives as "
     "message.contact.phone_number (no text)",
-    "VERIFY-ON-IMPORT: the message boxes of step_customer_telegram* / step_kitchen_telegram / step_owner_telegram join three references "
-    "(head + the app's Order_ID + tail) — re-check after import that all three are still there",
-    "VERIFY-ON-IMPORT: the app accepts a NEW order straight at Status Confirmed - Preparing with Channel Telegram and Telegram_Chat_ID (os.yaml R21; "
-    "the stage machine must allow it) — place one test order and read step_order_insert's output (201)",
+    "VERIFY-ON-IMPORT: step_handoff POSTs to ORDER_INTAKE's webhook (order_intake_webhook_url + /sync) with X-Order-Key = the Telegram intake key; the body "
+    "is body.data = {channel:'Telegram', key, customer_name, customer_phone, items_summary, total_amount, delivery_address, telegram_chat_id, order_id}. "
+    "ORDER_INTAKE returns respond stop, so its Return {status, body} is step_handoff's output — step_handoff_outcome reads body.Order_ID / body.duplicate",
+    "VERIFY-ON-IMPORT: set order_intake_webhook_url to ORDER_INTAKE's webhook URL + /sync (import + publish ORDER_INTAKE first) and intake_key_telegram to the "
+    "SAME value as ORDER_INTAKE's intake_keys.telegram; a placeholder keeps the handoff closed (401 → the customer is told to retry)",
+    "VERIFY-ON-IMPORT: the customer message box (step_customer_telegram / step_customer_telegram_fail) is a single CODE reference "
+    "{{step_handoff_outcome['html']}} (the Order_ID is baked in by the CODE step) — re-check after import; there is no kitchen / owner send in this flow any more",
     "step_reply_activity* carries the inbound token only when the session write failed; on every normal message it sends none and the app answers "
     "403 (nothing written) — that 403 in the run log is expected",
     "GET /api/data/telegram_sessions and /menu_items answer the whole table (the door has no filter) — fine at today's volume",
@@ -489,13 +486,9 @@ def _register_telegram_order():
     "reply_new=step_reply_telegram_new:telegram-bot:write", "answer_reply_new=step_reply_done_new:webhook:respond",
     "save_session=step_session_patch:http:write", "outcome=step_reply_outcome:code:transform", "log_reply=step_reply_activity:http:write",
     "reply=step_reply_telegram:telegram-bot:write", "answer_reply=step_reply_done:webhook:respond",
-    "save_order=step_order_insert:http:write", "route_order=step_order_router:router:route",
-    "session_done=step_session_done:http:write", "log_placed=step_placed_activity:http:write", "confirm_customer=step_customer_telegram:telegram-bot:write",
-    "alert_kitchen=step_kitchen_telegram:telegram-bot:write", "alert_owner=step_owner_telegram:telegram-bot:write", "answer_placed=step_placed_done:webhook:respond",
-    "session_done_na=step_session_done_na:http:write", "log_placed_na=step_placed_activity_na:http:write", "confirm_customer_na=step_customer_telegram_na:telegram-bot:write",
-    "answer_placed_na=step_placed_done_na:webhook:respond",
-    "session_done_dup=step_session_done_dup:http:write", "confirm_dup=step_dup_telegram:telegram-bot:write", "answer_dup=step_dup_done:webhook:respond",
-    "log_refused=step_refused_activity:http:write", "sorry_refused=step_refused_telegram:telegram-bot:write", "answer_refused=step_refused_done:webhook:respond"]
+    "handoff_order=step_handoff:http:write", "handoff_outcome=step_handoff_outcome:code:transform", "route_order=step_order_router:router:route",
+    "session_done=step_session_done:http:write", "confirm_customer=step_customer_telegram:telegram-bot:write", "answer_placed=step_placed_done:webhook:respond",
+    "sorry_customer=step_customer_telegram_fail:telegram-bot:write", "answer_failed=step_failed_done:webhook:respond"]
   COVERS["TELEGRAM_ORDER"] = ["R19", "R20", "R21", "R22"]
   PIECES["TELEGRAM_ORDER"] = ["telegram-bot", "http", "webhook"]
   NAMES["TELEGRAM_ORDER"] = ["new_telegram_message", "return_response", "send_request", "send_text_message"]
@@ -507,42 +500,45 @@ def telegram_order_checklist():
 
 Customers order in the restaurant's Telegram bot, step by step (docs/telegram-ordering-spec.md): `/start` → name → phone (**Share phone**
 button or a typed Indian mobile) → items from the menu (tap an item = +1, `2 x Butter Naan`, `3 4` = item 3 × 4; **Done** / **Clear** /
-**Cancel**) → address → summary with the total (code: Σ qty × menu price) → **Confirm** / **Cancel**. No AI: the customer's Confirm is the
-confirmation, so the order is saved as **Channel Telegram, Status Confirmed - Preparing** and the kitchen + owner groups are told at once.
+**Cancel**) → address → summary with the total (code: Σ qty × menu price) → **Confirm** / **Cancel**. This flow only CONVERSES and RELAYS:
+on **Confirm** it **hands the order to ORDER_INTAKE** (one webhook POST, Channel Telegram). ORDER_INTAKE saves it (Status New), numbers it,
+de-duplicates it, asks the **Pucho AI Calling Agent** to call the customer (owner-approved 1 Dec 2026) and alerts the kitchen + owner groups.
+No order is written, no Status is set and no group is alerted here — the bot just tells the customer the Order_ID and that a call is coming.
 
 ## Before import
-- Never commit a real token: `SET_IN_STUDIO_INBOUND_TOKEN` stays a placeholder in `workflows/`. This flow is not in os.yaml's `flows:`, so
-  `build_deploy.py` does **not** fill it — paste the values below in Studio's constants step after import.
+- Never commit a real token: `SET_IN_STUDIO_INBOUND_TOKEN` and `SET_IN_STUDIO_INTAKE_KEY_TELEGRAM` stay placeholders in `workflows/`. This
+  flow is not in os.yaml's `flows:`, so `build_deploy.py` does **not** fill them — paste the values below in Studio's constants step after import.
 - The app must have the **menu_items** and **telegram_sessions** tables and the orders column **Telegram_Chat_ID** / Channel **Telegram**
   (os.yaml R19–R22). Fill the Menu page first: the bot offers only items with Available = Yes.
+- **Import and publish ORDER_INTAKE first**, and add `telegram` to its `intake_keys` — this flow hands every order to it.
 
 ## Studio-side values to set (step `step_constants`)
 | constant | set to |
 |---|---|
-| `app_url` | the app's public URL, no trailing slash (Settings › App URL) |
-| `inbound_token` | this flow's token: `INBOUND_TOKEN_TELEGRAM_ORDER` from the app's environment (or the shared INBOUND_TOKEN) |
+| `app_url` | the app's public URL, no trailing slash (Settings › App URL) — used for the session reads / writes |
+| `inbound_token` | this flow's token: `INBOUND_TOKEN_TELEGRAM_ORDER` from the app's environment (or the shared INBOUND_TOKEN) — for the session reads / writes |
 | `company_name` | the restaurant's name — the bot's welcome line says "Welcome to <name>!" (a placeholder = no name) |
-| `telegram_owner_chat_id` | the **owner group**'s Telegram chat id (e.g. `-1001234567890`). A placeholder or empty value = no group alert (both or none) |
-| `telegram_kitchen_chat_id` | the **kitchen group**'s Telegram chat id. A placeholder or empty value = no group alert (both or none) |
+| `order_intake_webhook_url` | **ORDER_INTAKE's webhook URL + `/sync`** (import + publish ORDER_INTAKE, copy its URL). The hand-off POSTs here |
+| `intake_key_telegram` | the **same** value as ORDER_INTAKE's `intake_keys.telegram` (32+ random characters). A placeholder keeps the hand-off closed — ORDER_INTAKE answers 401 and the customer is told to retry |
 | `limits` | `lines` 20 · `qty` 20 · `name` 80 · `address` 200 (the spec's limits; lower them if you like, do not raise `lines` past 20 — the Cart column holds 2000 characters) |
 
 ## Steps
 1. Import `TELEGRAM_ORDER.json`.
-2. **Bot connection — in the trigger AND in every Telegram step.** The trigger (`New Telegram message`) and the nine send steps
-   (`step_unavailable_telegram`, `step_reply_telegram_new`, `step_reply_telegram`, `step_customer_telegram`, `step_kitchen_telegram`,
-   `step_owner_telegram`, `step_customer_telegram_na`, `step_dup_telegram`, `step_refused_telegram`) each have an **auth** box: pick the same
-   bot connection (the JSON carries `""` — portable). Re-check `chat_id`, `message` and `reply_markup` after picking it.
-3. Set the constants above.
+2. **Bot connection — in the trigger AND in every Telegram step.** The trigger (`New Telegram message`) and the five send steps
+   (`step_unavailable_telegram`, `step_reply_telegram_new`, `step_reply_telegram`, `step_customer_telegram`, `step_customer_telegram_fail`)
+   each have an **auth** box: pick the same bot connection (the JSON carries `""` — portable). Re-check `chat_id`, `message` and
+   `reply_markup` after picking it. (There is no kitchen / owner send in this flow any more — ORDER_INTAKE alerts the groups.)
+3. Set the constants above — especially `order_intake_webhook_url` (+ `/sync`) and `intake_key_telegram` (= ORDER_INTAKE's `intake_keys.telegram`).
 4. **Activate (publish) the flow — that sets the bot's webhook.** Telegram delivers a bot's messages to ONE webhook: if another flow
    (e.g. TELEGRAM_AGENT) uses the same bot, it stops receiving. Use a dedicated ordering bot.
-5. Add the bot to the owner and kitchen **groups** (it only posts there; messages in a group are ignored — the bot takes orders in private chats only).
-6. Test: open the bot in Telegram, send `/start`, walk through to **Confirm**; the order shows on Orders / Kitchen (Channel Telegram, Confirmed - Preparing).
-7. Self-check: `step_converse`, `step_reply_outcome_new`, `step_reply_outcome` start with `// @ts-nocheck`; the code after `// end lib` is under 10 lines.
+5. Test: open the bot in Telegram, send `/start`, walk through to **Confirm**; the bot replies with the Order_ID and "we'll call you
+   shortly to confirm", the order shows on Orders / Kitchen (Channel Telegram, New → Calling), and the Pucho AI Calling Agent calls.
+6. Self-check: `step_converse`, `step_reply_outcome_new`, `step_reply_outcome`, `step_handoff_outcome` start with `// @ts-nocheck`; the code after `// end lib` is under 10 lines.
 
 {TELEGRAM_SETUP}{FAILURE_SECTION}## Behaviour to expect
 - **Order of work.** Reply: read session + menu → converse → save the session (new chat: insert; known chat: PATCH by Session_ID) → the
-  next question on Telegram with its keyboard → Return. Place: save the order → (router on the app's answer) session done + Order_ID →
-  activity Info → Telegram customer (confirmation, keyboard removed) → kitchen group → owner group → Return. Every Telegram send is after every write.
+  next question on Telegram with its keyboard → Return. Place: **hand off** (POST ORDER_INTAKE's webhook) → (router on ORDER_INTAKE's answer)
+  session done (Order_ID) → tell the customer (keyboard removed) → Return. Every Telegram send is after every write.
 - **Ignored** (nothing written or sent): a group / channel message, a message from a bot, any update that is not a message.
 - **Cancel / `/cancel`** at any step: cart emptied, Step done, "Send /start to order again". **`/start`** at any step: a fresh order (the
   name used last time is offered as a button). Anything unexpected: the current question again.
@@ -550,15 +546,16 @@ confirmation, so the order is saved as **Channel Telegram, Status Confirmed - Pr
   removed at the summary / Confirm and the customer is told). Every customer value in a message is HTML-escaped.
 - **Session read or menu read fails** (non-2xx): an Error activity row and "Sorry, we cannot take orders right now — try again"; the session is not touched.
 - **Session write refused:** an Error activity row and "Sorry, something went wrong — send /start".
-- **Order 409** (Telegram re-delivered the same Confirm: `Channel_Order_Ref` = `TG-<chat>-<update_id>`): already placed → session done,
-  the customer told it is confirmed; **no second group alert**.
-- **Order refused** (any other non-2xx): an Error activity row; the customer is told "could not save — tap Confirm to try again" (the
-  session stays at confirm). No group alert.
-- **Group chat ids not set:** the order is saved and confirmed to the customer; an activity row (Warning) names the missing constant; no group alert.
+- **Hand-off placed** (ORDER_INTAKE 2xx with an Order_ID): session → done (Order_ID); the customer is told "Order <id> placed. We'll call
+  you shortly to confirm." ORDER_INTAKE calls the customer and alerts the groups.
+- **Hand-off duplicate** (ORDER_INTAKE answered `{{ok:true, duplicate:true}}` — Telegram re-delivered the same Confirm, `order_id` = `TG-<chat>-<update_id>`):
+  session → done; the customer is told "Your order is already placed." Nothing re-sent, no second call.
+- **Hand-off not accepted** (401 wrong / unset key, 400 invalid, 422 refused, 5xx, or no answer): the customer is told "we couldn't place
+  your order — please try /start again or call us"; the **session stays at confirm** so a tap on **Confirm** retries. Nothing is written here.
 
 ## Residual risks (no failure-as-data on Telegram — owner accepted)
-- **A send fails** (bot blocked by the customer, bad chat id, Telegram down): the run ends at that send; everything before it is saved.
-  A failed customer confirmation skips the kitchen + owner alerts of that order — the order is on the Kitchen page (Confirmed - Preparing).
+- **A customer send fails** (bot blocked by the customer, bad chat id, Telegram down): the run ends at that send; everything before it is
+  saved. ORDER_INTAKE still has the order (it saved, called and alerted) — only the customer's confirmation message is lost.
 
 ## Test updates (what the trigger delivers — paste into a Studio test, or `node --test tests/telegram_order.test.mjs`)
 {body}
@@ -665,6 +662,9 @@ SAMPLES = {
         "swiggy": {"order": {"order_id": "SWG-55120932", "customer": {"name": "Aditya Kale", "contact_number": "9765400318"},
                    "order_items": [{"name": "Veg Thali", "quantity": 1}, {"name": "Masala Chaas", "quantity": 1}], "grand_total": 289,
                    "delivery_address": "Office 5, Baner IT Park, Pune 411045"}},
+        "telegram": {"channel": "Telegram", "order_id": "TG-584120377-900000007", "customer_name": "Neha K", "customer_phone": "919822033456",
+                     "items_summary": "2x Paneer Butter Masala, 4x Butter Naan", "total_amount": 740,
+                     "delivery_address": "Flat 12, Baner Road, Pune 411045", "telegram_chat_id": "584120377"},
     },
     "CALL_RESULT": {
         "confirmed": {"order_id": "ORD-2026-0413", "customer_name": "Meera Iyer", "customer_phone": "+919881266540", "items_summary": "1x Paneer Tikka, 2x Tandoori Roti",
@@ -727,6 +727,7 @@ See `docs/custom-flows.md`.
         extra = """| `callback_url` | CALL_RESULT's webhook URL **+ `/sync`** (import CALL_RESULT first, publish it, copy its URL) |
 | `call_language` | `hi-IN` (the n8n's value) — `en-IN` / `mr-IN` are the other values the calls table accepts |
 | `intake_keys.website` / `.zomato` / `.swiggy` | one random key per channel, 32+ characters (`openssl rand -hex 32`). Give each channel only its own key; it sends it as header `X-Order-Key` (or body field `key`). A placeholder keeps that channel closed |
+| `intake_keys.telegram` | one random key, 32+ characters. **TELEGRAM_ORDER hands its order off with this key** — paste the SAME value into TELEGRAM_ORDER's `intake_key_telegram` constant. A placeholder keeps the Telegram hand-off closed (the bot tells the customer to retry) |
 
 ## Steps
 1. Import `ORDER_INTAKE.json`. Telegram steps (`step_kitchen_telegram`, `step_owner_telegram`, `step_kitchen_telegram_nc`, `step_owner_telegram_nc`): see *Telegram* below.
@@ -738,7 +739,7 @@ See `docs/custom-flows.md`.
    - **configure the agent to POST `{order_id, confirmed (true/false), transcript?, duration?}` to `callback_webhook` exactly as received**
      (query string `?ch=&ref=&t=` included), with `order_id` = the `order_id` it was given.
 3. Set the constants above. **Publish.**
-4. Point every channel at the one webhook URL, each with **its own key** in the `X-Order-Key` header (or `key` in the body). Channel = `body.channel` (`website` / `zomato` / `swiggy`) or `?channel=` on the URL; without either the payload shape decides (Swiggy: `order_items` / `grand_total`; Zomato: a nested `order`; else Website). The key must be the one of that channel. A website must post **from its server**, never from the browser (the key would be public).
+4. Point every channel at the one webhook URL, each with **its own key** in the `X-Order-Key` header (or `key` in the body). Channel = `body.channel` (`website` / `zomato` / `swiggy` / `telegram`) or `?channel=` on the URL; without either the payload shape decides (Swiggy: `order_items` / `grand_total`; Zomato: a nested `order`; else Website). The key must be the one of that channel. A website must post **from its server**, never from the browser (the key would be public). **Telegram** is the in-house hand-off: TELEGRAM_ORDER POSTs `{channel:'Telegram', …, items_summary, total_amount, telegram_chat_id, order_id}` with `intake_keys.telegram`; it is called and group-alerted exactly like the other channels (the order starts New).
 5. Alerts go to the two Telegram **group chats** in the constants — the Team page is no longer read for recipients. Without **both** chat ids no alert is sent: the order and call go ahead, the activity row (Level Warning) names the missing constant.
 6. Self-check: `step_prepare` and every `step_outcome*` start with `// @ts-nocheck`; the code after `// end lib` is under 15 lines.
 
@@ -877,7 +878,7 @@ _register_telegram_order()
 def main():
     failed = False
     for name, build, victim in (("ORDER_INTAKE", order_intake, "step_call_insert"), ("CALL_RESULT", call_result, "step_order_result"),
-                                ("DELIVERY", delivery, "step_order_patch"), ("TELEGRAM_ORDER", telegram_order, "step_placed_activity")):
+                                ("DELIVERY", delivery, "step_order_patch"), ("TELEGRAM_ORDER", telegram_order, "step_handoff")):
         d = os.path.join(WF, name); fl = build()
         fp = save(fl, os.path.join(d, f"{name}.json"))
         cp = os.path.join(d, f"{name}.contract.json")

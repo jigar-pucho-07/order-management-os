@@ -2,10 +2,15 @@
 // Plain JS, no imports, no I/O: tools/build_order_flows.py copies this file verbatim (between the lib-start and lib-end markers) into
 // TELEGRAM_ORDER's CODE steps, and tests/telegram_order.test.mjs tests it directly. Rule zero: no AI — the conversation is a state
 // machine over telegram_sessions.Step: name → phone → items → address → confirm → done; the customer's Confirm is the confirmation.
+// COLLECT + HAND OFF (owner-approved 1 Dec 2026): this flow only converses and relays. On Confirm it HANDS THE ORDER to ORDER_INTAKE
+// (one webhook POST, Channel Telegram) — ORDER_INTAKE saves it (Status New), numbers it, de-duplicates it, asks the Pucho AI Calling
+// Agent to call the customer (the owner reversed "no call for Telegram") and alerts the kitchen + owner groups. No order insert, no
+// Status write, no group alert happens here any more — handoffResult() only reads ORDER_INTAKE's answer and tells the customer.
 // Buttons are a REPLY keyboard (ReplyKeyboardMarkup: a tapped button sends its label as an ordinary text message; KeyboardButton
 // request_contact for "Share phone"). Inline buttons (callback_query) are not used: they are not verified on the new_telegram_message
 // trigger. Every customer or menu value in a reply is HTML-escaped (esc) — Telegram's HTML parse mode.
-// Helpers copied from order-flow-lib.js (esc, clean, chatSet, alertChats, rowsOf, stepOk, stepError) — that file is not changed.
+// Helpers copied from order-flow-lib.js (esc, clean, chatSet, rowsOf, stepOk, stepError) — that file is not changed. This flow no longer
+// alerts the kitchen / owner groups (ORDER_INTAKE does, on the hand-off), so there is no alertChats / group-chat handling here any more.
 
 const str = (v) => (v === undefined || v === null ? '' : String(v)).trim();
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -14,7 +19,6 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 export const TG_LIMITS = { lines: 20, qty: 20, name: 80, address: 200, cart: 2000, item: 60 };
 export const STEPS = ['name', 'phone', 'items', 'address', 'confirm', 'done'];
 export const BTN = { share: 'Share phone', done: 'Done', clear: 'Clear', cancel: 'Cancel', confirm: 'Confirm' };
-export const ORDER_STATUS = 'Confirmed - Preparing';
 
 /** HTML-escape for Telegram's HTML parse mode: & < > (quotes are safe outside attributes). */
 export function esc(v) { return str(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -22,14 +26,8 @@ export function esc(v) { return str(v).replace(/&/g, '&amp;').replace(/</g, '&lt
 export function clean(v, max) {
   return str(v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, max);
 }
-/** A Telegram chat id counts only when someone set it: not empty and not a SET_IN_STUDIO_* placeholder. */
+/** Whether a value is set (not empty, not a SET_IN_STUDIO_* placeholder) — used only for the "Welcome to <company>" line. */
 export function chatSet(v) { const s = str(v); return !!s && !/^SET_IN_STUDIO/i.test(s); }
-/** Both group chats or none (owner decision, as for the other channels). */
-export function alertChats(owner, kitchen) {
-  const missing = [chatSet(kitchen) ? '' : 'telegram_kitchen_chat_id', chatSet(owner) ? '' : 'telegram_owner_chat_id'].filter(Boolean);
-  return { owner_chat: chatSet(owner) ? str(owner) : '', kitchen_chat: chatSet(kitchen) ? str(kitchen) : '', alerts: missing.length ? 'no' : 'yes',
-    alert_note: missing.length ? `${missing.join(' / ')} not set in the flow constants` : '' };
-}
 const hasStatus = (o) => !!o && typeof o === 'object' && ('status' in o || 'statusCode' in o);
 const is2xx = (o) => { const n = Number(o.status ?? o.statusCode); return Number.isFinite(n) && n >= 200 && n < 300; };
 /** The rows of an http answer {status, headers, body} (failureMode continue_all). A non-2xx answer has no rows. */
@@ -179,8 +177,6 @@ export const TXT = {
   gone: (names) => `Sorry, ${names.map(esc).join(', ')} ${names.length > 1 ? 'are' : 'is'} no longer available — removed from your cart.`,
   cancelled: () => 'Your order was cancelled. Send /start whenever you want to order again.',
   doneHint: (orderId) => `${str(orderId) ? `Your order ${esc(orderId)} is confirmed. ` : ''}Send /start to place a new order.`,
-  dup: () => 'Your order is already confirmed and being prepared. Thank you!',
-  refused: () => `Sorry — we could not save your order just now. Tap <b>${BTN.confirm}</b> to try again, or call us.`,
   sorry: () => 'Sorry, something went wrong on our side. Please send /start to begin again.',
   unavailable: () => 'Sorry, we cannot take orders right now. Please try again in a few minutes.',
 };
@@ -249,19 +245,17 @@ export function nextTurn(s, m, menu, lim = TG_LIMITS, company = '') {
  *             place (save `order`; then the session done, activity, Telegram customer / kitchen / owner)
  *    the texts for every outcome the flow can reach after the order save (confirm_*, kitchen_*, owner_* are split around the app's
  *    Order_ID, which the flow puts between head and tail), the group chats (both or none) and the activity text. */
-export function converse({ update, sessions, menu, ownerChat, kitchenChat, companyName = '', limits, now = Date.now() }) {
+export function converse({ update, sessions, menu, companyName = '', limits, now = Date.now() }) {
   const lim = { ...TG_LIMITS, ...obj(limits) };
   const at = new Date(now).toISOString();
   const msg = normaliseUpdate(update);
-  const chats = alertChats(ownerChat, kitchenChat);
   const out = { action: 'ignored', reason: '', chat_id: '', update_id: '', session_mode: 'existing', session_id: '',
     session: { Chat_ID: '', Telegram_Name: '', Step: '', Customer_Name: '', Customer_Phone: '', Delivery_Address: '', Cart: '[]', Updated_At: at, Order_ID: '' },
     reply_html: '', reply_markup: KB.remove(),
-    order: { Order_ID: '', Placed_At: at, Channel: 'Telegram', Channel_Order_Ref: '', Customer_Name: '', Customer_Phone: '', Items_Summary: '', Total_INR: 0,
-      Delivery_Address: '', Status: ORDER_STATUS, Confirmed_At: at, Telegram_Chat_ID: '', Review_Sent: 'No' },
-    ...chats, At: at, summary: '', act_detail: '',
-    confirm_head: '', confirm_tail: '', kitchen_head: '', kitchen_tail: '', owner_head: '', owner_tail: '', done_markup: KB.remove(),
-    dup_html: TXT.dup(), refused_html: TXT.refused(), refused_markup: KB.confirm(), sorry_html: TXT.unavailable(), sorry_markup: KB.remove() };
+    // the order handed off to ORDER_INTAKE (its webhook body shape: lower-case fields, Channel + key added by the flow step). The bot
+    // built items_summary + total from the menu; order_id = TG-<chat>-<update>, the idempotency key ORDER_INTAKE de-duplicates on.
+    order: { order_id: '', customer_name: '', customer_phone: '', items_summary: '', total_amount: 0, delivery_address: '', telegram_chat_id: '' },
+    At: at, summary: '', act_detail: '', sorry_html: TXT.unavailable(), sorry_markup: KB.remove() };
   if (msg.kind !== 'message') return { ...out, reason: msg.reason };
   Object.assign(out, { chat_id: msg.chat_id, update_id: msg.update_id });
   if (!stepOk(sessions) || !stepOk(menu)) {
@@ -279,18 +273,29 @@ export function converse({ update, sessions, menu, ownerChat, kitchenChat, compa
       Delivery_Address: st.Delivery_Address, Cart: JSON.stringify(st.Cart), Updated_At: at, Order_ID: st.Order_ID || '' } });
   if (!r.place) return { ...out, action: 'reply', reply_html: r.html, reply_markup: r.markup };
   const p = r.priced; const summary = itemsSummary(p.lines);
-  const order = { ...out.order, Channel_Order_Ref: `TG-${msg.chat_id}-${msg.update_id}`.slice(0, 60), Customer_Name: st.Customer_Name, Customer_Phone: st.Customer_Phone,
-    Items_Summary: summary, Total_INR: p.total, Delivery_Address: st.Delivery_Address, Telegram_Chat_ID: msg.chat_id };
-  return { ...out, action: 'place', order, sorry_html: TXT.refused(), sorry_markup: KB.confirm(),
-    summary: clean(`${order.Channel_Order_Ref} · ${order.Customer_Name} · ${order.Customer_Phone} · ${summary} · Rs ${p.total}`, 500),
-    act_detail: chats.alert_note,
-    confirm_head: '<b>Order confirmed</b>\nOrder ID: ',
-    confirm_tail: `\nItems: ${esc(summary)}\nTotal: ${rs(p.total)}\nDeliver to: ${esc(order.Delivery_Address)}\n\nThe kitchen is preparing it now. Thank you, ${esc(order.Customer_Name)}!`,
-    kitchen_head: '<b>New Telegram Order — Start Preparing Now</b>\nOrder ID: ',
-    kitchen_tail: ` (ref ${esc(order.Channel_Order_Ref)})\nItems: ${esc(summary)}`,
-    owner_head: '<b>New Telegram Order Received</b>\nOrder ID: ',
-    owner_tail: ` (ref ${esc(order.Channel_Order_Ref)})\nCustomer: ${esc(order.Customer_Name)} (${esc(order.Customer_Phone)})\nItems: ${esc(summary)}\n`
-      + `Total: ${rs(p.total)}\nAddress: ${esc(order.Delivery_Address)}\n\nConfirmed by the customer in Telegram — the kitchen has been told.` };
+  const order = { order_id: `TG-${msg.chat_id}-${msg.update_id}`.slice(0, 60), customer_name: st.Customer_Name, customer_phone: st.Customer_Phone,
+    items_summary: summary, total_amount: p.total, delivery_address: st.Delivery_Address, telegram_chat_id: msg.chat_id };
+  return { ...out, action: 'place', order,
+    summary: clean(`${order.order_id} · ${order.customer_name} · ${order.customer_phone} · ${summary} · Rs ${p.total}`, 500) };
+}
+
+/** step_handoff_outcome: read ORDER_INTAKE's synchronous answer to the handoff POST (it returns respond "stop", so the http step's
+ *  {status, body} IS ORDER_INTAKE's Return). Decide what the customer is told and whether the chat is finished:
+ *    2xx with an Order_ID              -> placed    : "Order <id> placed. We'll call you shortly to confirm." (keyboard removed, session done)
+ *    2xx {ok:true, duplicate:true}     -> duplicate  : "Your order is already placed." (keyboard removed, session done)
+ *    401 / 400 / 422 / 5xx / no answer -> failed    : "Sorry, we couldn't place your order..." (Confirm kept, session NOT marked done — they can retry) */
+export function handoffResult({ conv, handoff }) {
+  const c = obj(conv); const order = obj(c.order); const resp = obj(handoff);
+  const n = Number(resp.status ?? resp.statusCode); const ok2xx = Number.isFinite(n) && n >= 200 && n < 300;
+  const body = obj(resp.body); const orderId = str(body.Order_ID);
+  const dup = ok2xx && body.duplicate === true; const placed = ok2xx && !dup && !!orderId;
+  const outcome = placed ? 'placed' : dup ? 'duplicate' : 'failed';
+  const html = placed
+    ? `<b>Order placed</b>\nOrder ID: ${esc(orderId)}\nItems: ${esc(order.items_summary)}\nTotal: ${rs(order.total_amount)}\nDeliver to: ${esc(order.delivery_address)}\n\nWe'll call you shortly to confirm. Thank you, ${esc(order.customer_name)}!`
+    : dup ? 'Your order is already placed.'
+      : "Sorry, we couldn't place your order — please try /start again or call us.";
+  return { outcome, done: placed || dup ? 'yes' : 'no', order_id: placed ? orderId : '', html,
+    reply_markup: placed || dup ? KB.remove() : KB.confirm() };
 }
 
 /** After the session write (reply path): the reply when the app saved the session; otherwise the "send /start" apology, and — only
