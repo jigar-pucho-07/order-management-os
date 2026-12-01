@@ -4,7 +4,7 @@ Pucho Order OS is a Pucho OS for Pucho Order OS. Every Website, Zomato and Swigg
 
 Everything that leaves the app goes through **Pucho AI Studio** workflows (2 here). Each is called through its `WEBHOOK_<FLOW>` variable; **while a flow's webhook is not set the app applies the action's declared effect itself and labels it *simulated*** — same code path, nothing pretends an AI step ran — so the OS is usable offline and before any import. Flows write back only through `/api/data/<entity>` with the inbound token.
 
-**Pages:** Overview, Orders, Kitchen, Delivery, Confirmation calls, Customers, Tasks, Team & alerts, Activity, Settings, Users & roles. **Languages:** en, hi. **Plan:** growth; about 2400 events a month (estimate in `docs/estimate.md`).
+**Pages:** Overview, Orders, Kitchen, Delivery, Confirmation calls, Customers, Menu, Tasks, Team & alerts, Telegram chats, Activity, Settings, Users & roles. **Languages:** en, hi. **Plan:** growth; about 2400 events a month (estimate in `docs/estimate.md`).
 
 ## Tech stack
 
@@ -14,7 +14,7 @@ Everything that leaves the app goes through **Pucho AI Studio** workflows (2 her
 | UI | `antd ^6.3.7`, `tailwindcss ^3.4.10`, `lucide-react ^1.14.0`, `recharts ^3.8.1`, `@tanstack/react-table ^8.21.3`, `framer-motion ^12.38.0`, `gsap ^3.15.0`, `sonner ^2.0.7`, IBM Plex fonts embedded (`@fontsource`) |
 | Server | Route handlers in `src/app/api`, `pg ^8.16.0`, `zod ^4.6.6` (no ORM); one data access layer `src/lib/dal.ts` applies role scope, validation and the audit log |
 | Auth | Email + password, **argon2id** (`@node-rs/argon2 ^2.0.2`) with `AUTH_PEPPER`; opaque database sessions (SHA-256 in `sessions`); sign-in rate limit; one-time code by email/WhatsApp when `WEBHOOK_AUTH_OTP` is set |
-| Data | PostgreSQL; 16 tables in `app/db/schema.sql` (6 for this OS's own records); uploads are stored in the `files` table |
+| Data | PostgreSQL; 18 tables in `app/db/schema.sql` (8 for this OS's own records); uploads are stored in the `files` table |
 | Field security | AES-GCM field encryption (`FIELD_ENC_KEYS`) and HMAC blind index (`BLIND_INDEX_KEY`) for any column the OS declares `encrypted:` |
 | AI / workflows | Pucho AI Studio flows (schemaVersion 7), 2 in `workflows/` |
 | Hosting | Docker (`app/Dockerfile`: node:22-bookworm-slim, standalone `server.js`, port 80, non-root, `TZ`/DB timezone Asia/Kolkata) on Pucho CP Portal; the portal builds the image from `deploy-ready.zip` |
@@ -60,7 +60,8 @@ pucho-order-os/   (repository root)
 │   ├── CALL_RESULT/               contract.md, contract.json, CHECKLIST, importable JSON
 │   ├── DELIVERY/                  contract.md, contract.json, CHECKLIST, importable JSON
 │   ├── ORDER_INTAKE/              contract.md, contract.json, CHECKLIST, importable JSON
-│   └── SEED_DATA/                 contract.md, contract.json, CHECKLIST, importable JSON
+│   ├── SEED_DATA/                 contract.md, contract.json, CHECKLIST, importable JSON
+│   └── TELEGRAM_ORDER/            contract.md, contract.json, CHECKLIST, importable JSON
 ├── .gitattributes
 ├── .gitignore
 ├── CLAUDE.md                      How to work in this repository
@@ -83,8 +84,10 @@ Left out of git on purpose: every `.env`, `deploy/` (it holds the upload bundle 
 | Delivery | `/delivery` | Ready orders to take out | Owner, Delivery | `DELIVERY.deliver` |
 | Confirmation calls | `/calls` | Every AI confirmation call, its outcome and transcript | Owner | — |
 | Customers | `/customers` | Each customer's orders, spend and last order | Owner | — |
+| Menu | `/menu` | What the Telegram bot offers — item, category, price and whether it is available | Owner | `insert:menu_items`, `patch:menu_items` |
 | Tasks | `/tasks` | Kitchen and delivery to-dos, with owners and due dates | Owner, Kitchen, Delivery | `insert:tasks`, `patch:tasks` |
 | Team & alerts | `/team` | Who works the outlet and who gets order alerts on WhatsApp | Owner | `insert:team`, `patch:team` |
+| Telegram chats | `/telegram` | Every customer conversation with the Telegram bot — current step, customer and last order | Owner | — |
 | Activity | `/activity` | Every automation event and failure, newest first | Owner | — |
 | Settings | `/settings` | Profile and password | Owner, Kitchen, Delivery | — |
 | Users & roles | `/users` | Everyone who can sign in, and what each role may open | Owner | — |
@@ -123,8 +126,10 @@ Every other action is a Server Action (`src/app/actions.ts`), with the role chec
 - `/delivery` — Delivery
 - `/calls` — Confirmation calls
 - `/customers` — Customers
+- `/menu` — Menu
 - `/tasks` — Tasks
 - `/team` — Team & alerts
+- `/telegram` — Telegram chats
 - `/activity` — Activity
 - `/settings` — Settings
 - `/users` — Users & roles
@@ -141,7 +146,7 @@ Every other action is a Server Action (`src/app/actions.ts`), with the role chec
 **External calls:**
 
 - Pucho AI Studio webhooks (above) — the only thing the app calls; Studio calls back `/api/data/<entity>` with `INBOUND_TOKEN`.
-- `pucho-whatsapp` (through Studio): `DELIVERY`
+- `telegram-bot` (through Studio): `DELIVERY`
 - `whatsapp` (through Studio): `DELIVERY`
 - LLM calls (`llm-ai` steps) run inside Studio and are counted in `docs/estimate.md`.
 
@@ -158,14 +163,16 @@ Row ids are the prefix, the year and a running number, allocated by the DAL as t
 | `activity` | `Activity_ID`, prefix `ACT-` | 7 | Level: Info, Warning, Error | 16 |
 | `audit_log` | `Audit_ID`, prefix `AUD-` | 8 | — | — |
 | `calls` | `Call_ID`, prefix `CALL-` | 10 | Outcome: Requested, Confirmed, Not Confirmed, Failed | 14 |
+| `menu_items` | `Item_ID`, prefix `ITEM-` | 6 | Available: Yes, No | 0 |
 | `tasks` | `Task_ID`, prefix `TSK-` | 9 | Status: To Do, In Progress, Done | 10 |
 | `team` | `Member_ID`, prefix `TM-` | 6 | Active: Yes, No | 0 |
+| `telegram_sessions` | `Session_ID`, prefix `TGS-` | 10 | Step: name, phone, items, address, confirm, done | 0 |
 
 **Written by DELIVERY**
 
 | Table | Id | Columns | Status values | Demo rows |
 |---|---|---|---|---|
-| `orders` | `Order_ID`, prefix `ORD-` | 16 | Status: New, Calling, Confirmed - Preparing, Ready, Delivered, Cancelled - Not Confirmed | 24 |
+| `orders` | `Order_ID`, prefix `ORD-` | 17 | Status: New, Calling, Confirmed - Preparing, Ready, Delivered, Cancelled - Not Confirmed | 24 |
 
 **Platform tables** (kernel; same in every OS): `users` — people who can sign in; `sessions` — database sessions, token hash only; `otp_codes` — one-time sign-in codes, hashed; `files` — uploads stored in the database; `jobs` — long-running flow jobs; `signin_attempts` — sign-in rate limit; `app_settings` — settings saved in the app: inbound token, flow webhook URLs; `app_roles` — custom roles built on a base role; `seed_keys` — one-time seed keys an administrator issues in Settings (hash only, 30 minutes, one load); `seed_runs` — every seed load: who allowed it, the file's sha256 and size, statements, rows per table, ok / failed with the statement.
 
@@ -253,17 +260,18 @@ $PY <skill>/scripts/handover_check.py .           # the handover gate
 - Open in `docs/security.md`: The one shared `INBOUND_TOKEN` set (`deploy/<slug>.env`, or Settings → Inbound token): the flows the app calls receive it with every call; the others carry it written in by `build_deploy.py` (`INBOUND_TOKEN_<FLOW>` is an optional per-flow override).
 - Open in `docs/security.md`: `WEBHOOK_AUTH_OTP` wired (until then the login page offers no one-time code; codes are never logged).
 - Open in `docs/security.md`: First real deploy on CP Portal with `deploy/deploy-ready.zip` from `build_deploy.py` (Build Type Dockerfile; `deploy/UPLOAD.md`).
-- Credit estimate gap: counted credits/run (base 1 per executed step, router free) exceed the declared value by more than 1.5× on 1 action(s) — the AI step's multiplier per model tier is the unconfirmed part (flow/credit-table.md); say so to the client
+- DELIVERY: UNVERIFIED outputs — VERIFY-ON-IMPORT: every http step shows Failure mode = "Continue on all errors" (failureMode 'continue_all') and Stop flow unticked; no step has Continue on failure ticked, and the canvas shows NO Success / Failure split, VERIFY-ON-IMPORT: under continue_all a 4xx / 5xx answer is the step's output {status, headers, body} (run a test that the app refuses and read the step's output); only the value 'continue_none' has been seen in a Studio export, VERIFY-ON-IMPORT: the router operators NUMBER_IS_GREATER_THAN / NUMBER_IS_LESS_THAN on {{step_x['status']}} (2xx = >199 and <300; 409 = >408 and <410) — listed in workflow-rules 1.15, not yet seen in an export (exports show only TEXT_* operators), a request with NO HTTP answer at all (DNS failure, timeout) may still fail the step under continue_all and end the run, VERIFY-ON-IMPORT: each Telegram step (tool-telegram-bot send_text_message, format HTML): attach the Telegram bot connection in its auth box (portable "" in the JSON); the bot must be a MEMBER of both group chats; re-check chat_id / message after the connection is picked, VERIFY-ON-IMPORT: telegram_owner_chat_id / telegram_kitchen_chat_id are the GROUP chat ids (usually -100…); send one test message per group, telegram send_text_message failure (bad chat id, bot not in the group, Telegram down): the step fails and the run ends — no failure-as-data option exists (custom_api_call's failsafe would put the bot token in the URL: not used). By design the sends are the last steps, the owner Telegram note fails: the run ends — the order is Delivered, Review_Sent stays No, the app gets no answer, Review_Sent Yes now means: the review request was handed to the owner on Telegram (the customer is not messaged by the flow), the ready patch sends Delivered_At / Delivered_By blank and Review_Sent No (one patch step, named fields): the app stores a blank date as empty, a refusal answers HTTP 200 {ok: false, error, status, reason}: the app's flows.ts drops the body of a non-2xx answer, so the reason would not reach the person
 - SEED_DATA: UNVERIFIED outputs — SEED_DATA: the output of a FAILED http step under Continue on Failure (the app's 4xx / 5xx report) is read defensively — UNVERIFIED until one test-panel run with a used key answers 403
 - **Not built in this version:**
   - Live Zomato and Swiggy partner APIs — the payload shape needs signed partner access (gap G1); v1 normalises the n8n's assumed shape
-  - Telegram error alerts — replaced by the Activity page and the bell (R17)
+  - Telegram error alerts — replaced by the Activity page and the bell (R17); Telegram now carries only the order alerts and the owner's review note
+  - Messaging the customer on delivery — Telegram cannot reach a phone number; the owner group is asked to request the review instead (Review_Sent Yes = handed to the owner)
   - Google Sheet order log — the OS's own database is the order register
-  - Menu, inventory, payments, rider tracking, multi-outlet
+  - Inventory, payments, rider tracking, multi-outlet (the Menu is in v1 since 1 Dec 2026 — R20, for the Telegram bot)
 - Generated files (`src/config/*.js`, `db/schema.sql`) must be changed through `os.yaml`, not by hand.
 
 <!-- pucho-os:keep notes -->
 Hand-written notes go here; this block survives regeneration.
 <!-- /pucho-os:keep -->
 
-<!-- pucho-os readme: kit 5.1.2 · inputs 0a9fa7b763ea69636f1bfcc7b50f39b079ecf9161abb62fa3202388b068cd673 · text 75a8db1f459b6fc9 -->
+<!-- pucho-os readme: kit 5.1.2 · inputs 0100d31728ecb9e7198ec95bb1987c32c33b584d1f5b2320ac05f0ab9f6ac6e4 · text c157c6429f9d7063 -->
