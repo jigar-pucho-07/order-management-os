@@ -1,6 +1,6 @@
 # SOP · Pucho Order OS — this app's application of the full-stack standard (§18)
 
-1. **The system in one picture** — Browser → Next.js (one process: Server Components read, Server Actions write, Route Handlers `/api/*` for flows and health) → PostgreSQL (`6` entity tables + users/sessions/otp_codes/files/jobs) ; Pucho AI Studio flows (DELIVERY) called from the server and writing back through `/api/data`. Rules live in `os.yaml` (the kernel computes KPIs, due, stages from it); nothing is a hand-written page.
+1. **The system in one picture** — Browser → Next.js (one process: Server Components read, Server Actions write, Route Handlers `/api/*` for flows and health) → PostgreSQL (`8` entity tables + users/sessions/otp_codes/files/jobs) ; Pucho AI Studio flows (DELIVERY) called from the server and writing back through `/api/data`. Rules live in `os.yaml` (the kernel computes KPIs, due, stages from it); nothing is a hand-written page.
 2. **Environments** — dev: `DATABASE_URL`, port 3000, `APP_ORIGIN=http://localhost:3000` · prod: CP Portal injects `DB_*`, `PORT`; health check `/api/ping`.
 3. **Secrets** — `AUTH_PEPPER`, `WEBHOOK_<FLOW>` ×1, `WEBHOOK_AUTH_OTP`, `INBOUND_TOKEN`, `DB_PASSWORD`. Never in the repo or the bundle (`npm run check`).
 4. **Database** — `docs/db-setup.md`; tables in `docs/05-schema.md`; no `ON DELETE CASCADE` on client data (users are deactivated, never deleted; sessions cascade from users by design).

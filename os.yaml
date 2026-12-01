@@ -46,6 +46,11 @@ requirements:
   - { id: R16, text: "The owner keeps the team and who receives order alerts on WhatsApp" }
   - { id: R17, text: "Every automation event and failure is visible in the console" }
   - { id: R18, text: "The owner can confirm or cancel an order by hand when the call does not reach the customer" }
+  # Telegram ordering (owner decisions 1 Dec 2026, docs/telegram-ordering-spec.md): guided steps with buttons, a Menu module, no AI call
+  - { id: R19, text: "Customers place an order in the restaurant's Telegram bot, step by step: name, phone (Share-phone button), items from the menu, address, confirm." }
+  - { id: R20, text: "The owner keeps a menu (item, category, price, available); the bot offers only available items and the total is computed from menu prices." }
+  - { id: R21, text: "A confirmed Telegram order is saved as Channel Telegram, Status Confirmed - Preparing, and the customer gets a confirmation in Telegram." }
+  - { id: R22, text: "Owner and Kitchen Telegram groups are told about every Telegram order (both-or-none, as for other channels)." }
 
 roles:
   - { key: admin,    label: Owner,    color: bg-brand-600,   desc: "Runs the outlet — sees every order, call, customer and alert", pages: ["*"], demo: { email: anjali@spiceroute.pucho.ai, password: owner12345, name: Anjali Kulkarni } }
@@ -76,7 +81,7 @@ entities:
     subtitle: [Channel]
     contact: { phone: Customer_Phone, whatsapp: Customer_Phone }
     status: { column: Status, values: [New, Calling, Confirmed - Preparing, Ready, Delivered, Cancelled - Not Confirmed] }
-    columns: [Order_ID, Placed_At, Channel, Channel_Order_Ref, Customer_Name, Customer_Phone, Items_Summary, Total_INR, Delivery_Address, Status, Confirmed_At, Delivered_At, Delivered_By, Review_Sent, Cancel_Reason, Notes]
+    columns: [Order_ID, Placed_At, Channel, Channel_Order_Ref, Customer_Name, Customer_Phone, Items_Summary, Total_INR, Delivery_Address, Status, Confirmed_At, Delivered_At, Delivered_By, Review_Sent, Cancel_Reason, Notes, Telegram_Chat_ID]
     unique_together: [[Channel, Channel_Order_Ref]]
     transitions:
       New: [Calling, Confirmed - Preparing, Cancelled - Not Confirmed]
@@ -87,7 +92,8 @@ entities:
       Cancelled - Not Confirmed: [Cancel_Reason]
       Delivered: [Delivered_By]
     fields:
-      Channel: { one_of: [Website, Zomato, Swiggy] }
+      Channel: { one_of: [Website, Zomato, Swiggy, Telegram] }
+      Telegram_Chat_ID: { type: text }   # R21: the customer's Telegram chat, for the confirmation back (TELEGRAM_ORDER writes it)
       Customer_Phone: { type: phone }
       Total_INR: { type: number, min: 0 }
       Review_Sent: { one_of: ["Yes", "No"] }
@@ -128,7 +134,7 @@ entities:
     status: { column: Level, values: [Info, Warning, Error] }
     columns: [Activity_ID, At, Order_ID, Event, Detail, Source, Level]
     fields:
-      Source: { one_of: [ORDER_INTAKE, CALL_RESULT, DELIVERY, App] }
+      Source: { one_of: [ORDER_INTAKE, CALL_RESULT, DELIVERY, TELEGRAM_ORDER, App] }   # TELEGRAM_ORDER logs its orders and failures (R17)
     seed: 16
     examples:
       - { Activity_ID: ACT-2026-1201, At: "2026-11-30T12:42:31+05:30", Order_ID: ORD-2026-0412, Event: "New Zomato order — owner and kitchen alerted, confirmation call requested", Detail: "WhatsApp owner: sent · kitchen: sent · Sarvam bridge: 200", Source: ORDER_INTAKE, Level: Info }
@@ -172,6 +178,61 @@ entities:
       - { Member_ID: TM-2026-0003, Name: Imran Shaikh, Role: Delivery, WhatsApp: "+919822000333", Order_Alerts: "No", Active: "Yes" }
       - { Member_ID: TM-2026-0004, Name: Sagar Jadhav, Role: Delivery, WhatsApp: "+919822000444", Order_Alerts: "No", Active: "Yes" }
 
+  - name: menu_items   # R20 — the menu the Telegram bot validates and prices against (docs/telegram-ordering-spec.md)
+    id: { column: Item_ID, prefix: "ITEM-" }
+    title: Name
+    subtitle: [Category]
+    status: { column: Available, values: ["Yes", "No"] }
+    columns: [Item_ID, Name, Category, Price_INR, Available, Sort_Order]
+    requires_on:   # every door (flow included): a menu item has a name and a price
+      "Yes": [Name, Price_INR]
+      "No": [Name, Price_INR]
+    fields:
+      Name: { unique: true }   # required: both forms + requires_on above; the 60-character cap is set in os.config field_rules (kit gap — docs/kernel-change-request.md Round 3)
+      Category: { one_of: [Mains, Breads, Rice, Starters, Sides, Desserts, Drinks] }
+      Price_INR: { type: number, positive: true }
+      Available: { one_of: ["Yes", "No"] }
+      Sort_Order: { type: number, integer: true, min: 0 }
+    seed: 0
+    examples:
+      - { Item_ID: ITEM-2026-0001, Name: Paneer Butter Masala, Category: Mains,    Price_INR: 280, Available: "Yes", Sort_Order: 1 }
+      - { Item_ID: ITEM-2026-0002, Name: Chicken Biryani,      Category: Rice,     Price_INR: 299, Available: "Yes", Sort_Order: 2 }
+      - { Item_ID: ITEM-2026-0003, Name: Veg Thali,            Category: Mains,    Price_INR: 249, Available: "Yes", Sort_Order: 3 }
+      - { Item_ID: ITEM-2026-0004, Name: Dal Khichdi,          Category: Mains,    Price_INR: 160, Available: "Yes", Sort_Order: 4 }
+      - { Item_ID: ITEM-2026-0005, Name: Paneer Tikka,         Category: Starters, Price_INR: 240, Available: "Yes", Sort_Order: 5 }
+      - { Item_ID: ITEM-2026-0006, Name: Chicken Tikka Roll,   Category: Starters, Price_INR: 170, Available: "Yes", Sort_Order: 6 }
+      - { Item_ID: ITEM-2026-0007, Name: Butter Naan,          Category: Breads,   Price_INR: 45,  Available: "Yes", Sort_Order: 7 }
+      - { Item_ID: ITEM-2026-0008, Name: Tandoori Roti,        Category: Breads,   Price_INR: 25,  Available: "Yes", Sort_Order: 8 }
+      - { Item_ID: ITEM-2026-0009, Name: Jeera Rice,           Category: Rice,     Price_INR: 140, Available: "Yes", Sort_Order: 9 }
+      - { Item_ID: ITEM-2026-0010, Name: Raita,                Category: Sides,    Price_INR: 60,  Available: "Yes", Sort_Order: 10 }
+      - { Item_ID: ITEM-2026-0011, Name: Papad,                Category: Sides,    Price_INR: 20,  Available: "Yes", Sort_Order: 11 }
+      - { Item_ID: ITEM-2026-0012, Name: Gulab Jamun,          Category: Desserts, Price_INR: 50,  Available: "Yes", Sort_Order: 12 }
+      - { Item_ID: ITEM-2026-0013, Name: Masala Chaas,         Category: Drinks,   Price_INR: 40,  Available: "Yes", Sort_Order: 13 }
+
+  - name: telegram_sessions   # R19 — one conversation per Telegram chat; written only by the TELEGRAM_ORDER flow (the page is read-only)
+    id: { column: Session_ID, prefix: "TGS-" }
+    title: Customer_Name
+    subtitle: [Step]
+    status: { column: Step, values: [name, phone, items, address, confirm, done] }
+    columns: [Session_ID, Chat_ID, Telegram_Name, Step, Customer_Name, Customer_Phone, Delivery_Address, Cart, Updated_At, Order_ID]
+    requires_on:   # Chat_ID is required on every door: a session at any step belongs to one Telegram chat
+      name: [Chat_ID]
+      phone: [Chat_ID]
+      items: [Chat_ID]
+      address: [Chat_ID]
+      confirm: [Chat_ID]
+      done: [Chat_ID]
+    fields:
+      Chat_ID: { type: text, unique: true }   # required: requires_on above (every step) + field_rules.required (no blanking)
+      Step: { one_of: [name, phone, items, address, confirm, done] }
+      Customer_Phone: { type: phone }   # Indian mobile, stored 91XXXXXXXXXX (lib/validate.ts)
+      Updated_At: { type: datetime }
+      # Cart: JSON [{"item_id","name","qty","price"}] written by the flow's CODE — at most 2 000 characters (os.config field_rules, Round 3)
+    seed: 0
+    examples:
+      - { Session_ID: TGS-2026-0002, Chat_ID: "584120377", Telegram_Name: Neha K, Step: done, Customer_Name: Neha Kapoor, Customer_Phone: "919822033456", Delivery_Address: "A-7, Sus Road, Pashan, Pune 411021", Cart: '[{"item_id":"ITEM-2026-0001","name":"Paneer Butter Masala","qty":1,"price":280},{"item_id":"ITEM-2026-0007","name":"Butter Naan","qty":2,"price":45}]', Updated_At: "2026-11-30T13:05:00+05:30", Order_ID: ORD-2026-0413 }
+      - { Session_ID: TGS-2026-0001, Chat_ID: "611902845", Telegram_Name: Vikram, Step: items, Customer_Name: Vikram Patil, Customer_Phone: "919890112233", Cart: '[{"item_id":"ITEM-2026-0002","name":"Chicken Biryani","qty":1,"price":299}]', Updated_At: "2026-11-30T13:12:00+05:30" }
+
 header:
   covers: [R12, R17]
   search_placeholder: "Search orders, customers, tasks, team, calls…"
@@ -183,6 +244,7 @@ header:
     - { label: Calls,     entity: calls,    columns: [Call_ID, Order_ID, Customer_Name, Customer_Phone, Outcome, Transcript], title: Customer_Name, subtitle: [Order_ID, Outcome], date: Requested_At, link: "/calls?open={{Call_ID}}", page: calls }
     - { label: Tasks,     entity: tasks,    columns: [Task_ID, Title, Description, Assignee, Order_ID, Priority, Status], title: Title, subtitle: [Assignee, Status], date: Created_At, link: "/tasks?open={{Task_ID}}", page: tasks }
     - { label: Team,      entity: team,     columns: [Member_ID, Name, Role, WhatsApp], title: Name, subtitle: [Role, WhatsApp], link: "/team?open={{Member_ID}}", page: team }
+    - { label: Menu,      entity: menu_items, columns: [Item_ID, Name, Category], title: Name, subtitle: [Category, Price_INR], link: "/menu?open={{Item_ID}}", page: menu }
     - { label: Activity,  entity: activity, columns: [Activity_ID, Event, Detail, Order_ID, Source, Level], title: Event, subtitle: [Order_ID, Level], date: At, link: "/activity?open={{Activity_ID}}", page: activity }
   notifications:
     - { metric: awaiting, title: Customer_Name, subtitle: [Order_ID, Status], date: Placed_At, link: /orders, page: orders }
@@ -331,6 +393,26 @@ pages:
         search: [Customer_Name, Customer_Phone]
         filters: [Channel]
 
+  - id: menu
+    group: Service
+    route: /menu
+    label: Menu
+    icon: UtensilsCrossed
+    desc: What the Telegram bot offers — item, category, price and whether it is available
+    entity: menu_items
+    roles: [admin]
+    covers: [R20]
+    blocks:
+      - type: table
+        columns: [ { key: Name, type: text, sub: Item_ID, grow: true }, { key: Category, type: tag }, { key: Price_INR, header: Price, type: money }, { key: Available, type: badge }, { key: Sort_Order, header: Order, type: number } ]
+        search: [Name]
+        filters: [Category, Available]
+        actions: { header: [add_item], row: [edit_item] }
+        empty: { title: No menu items, reason: "Add the dishes the Telegram bot should offer.", action: add_item }
+    modals:
+      - { id: add_item, kind: create, title: Add item, direct: insert, covers: [R20], primary: true, submit: Add item, success: "Menu item added", fields: [ { key: Name, label: Name, type: text, required: true, placeholder: "e.g. Paneer Butter Masala" }, { key: Category, label: Category, type: select, options: [Mains, Breads, Rice, Starters, Sides, Desserts, Drinks], required: true }, { key: Price_INR, label: Price (₹), type: number, required: true }, { key: Available, label: Available, type: select, options: ["Yes", "No"], default: "Yes", required: true }, { key: Sort_Order, label: Sort order, type: number } ] }
+      - { id: edit_item, kind: edit, title: Edit item, direct: patch, covers: [R20], summary: [Name], fields: [ { key: Name, label: Name, type: text, required: true }, { key: Category, label: Category, type: select, options: [Mains, Breads, Rice, Starters, Sides, Desserts, Drinks] }, { key: Price_INR, label: Price (₹), type: number }, { key: Available, label: Available, type: select, options: ["Yes", "No"] }, { key: Sort_Order, label: Sort order, type: number } ] }
+
   - id: tasks
     group: Team
     route: /tasks
@@ -372,6 +454,24 @@ pages:
       - { id: add_member, kind: create, title: Add team member, direct: insert, covers: [R16], primary: true, submit: Add, success: "Team member added", fields: [ { key: Name, label: Name, type: text, required: true }, { key: Role, label: Role, type: select, options: [Owner, Kitchen, Delivery, Manager], required: true }, { key: WhatsApp, label: WhatsApp number, type: text, required: true, placeholder: "91XXXXXXXXXX" }, { key: Order_Alerts, label: Gets new-order alerts, type: select, options: ["Yes", "No"], default: "No", required: true }, { key: Active, label: Active, type: select, options: ["Yes", "No"], default: "Yes", required: true } ] }
       - { id: edit_member, kind: edit, title: Edit team member, direct: patch, covers: [R16], summary: [Name], fields: [ { key: Role, label: Role, type: select, options: [Owner, Kitchen, Delivery, Manager] }, { key: WhatsApp, label: WhatsApp number, type: text }, { key: Order_Alerts, label: Gets new-order alerts, type: select, options: ["Yes", "No"] }, { key: Active, label: Active, type: select, options: ["Yes", "No"] } ] }
 
+  - id: telegram
+    group: Team
+    route: /telegram
+    label: Telegram chats
+    icon: MessageCircle
+    desc: Every customer conversation with the Telegram bot — current step, customer and last order
+    entity: telegram_sessions
+    roles: [admin]
+    covers: [R19]
+    read_only: "Telegram chats are written by the TELEGRAM_ORDER flow as customers talk to the bot; nobody edits a conversation."
+    blocks:
+      - type: table
+        segments: { column: Step }
+        columns: [ { key: Customer_Name, header: Customer, type: text, sub: Customer_Phone }, { key: Telegram_Name, header: Telegram name, type: text }, { key: Step, type: badge }, { key: Order_ID, header: Last order, type: text }, { key: Updated_At, header: Updated, type: date, time: true } ]
+        search: [Customer_Name, Customer_Phone, Telegram_Name, Chat_ID, Order_ID]
+        drawer: { title_column: Customer_Name, sections: [ { type: fields, columns: [Chat_ID, Telegram_Name, Step, Customer_Phone, Delivery_Address, Order_ID, Updated_At], hide_empty: true }, { type: callout, column: Cart, title: Cart, tone: neutral } ] }
+        empty: { title: No Telegram chats yet, reason: "A chat appears here as soon as a customer messages the restaurant's Telegram bot." }
+
   - id: activity
     group: Team
     route: /activity
@@ -402,6 +502,7 @@ rules_in_code:
   - { text: "ORDER_INTAKE: the Telegram texts (format HTML, every value escaped) to the owner and kitchen are fixed templates filled in CODE from the order; recipients are two Telegram group chats set as flow constants (telegram_owner_chat_id, telegram_kitchen_chat_id) — both or none, the team table is not read", covers: [R4, R5] }
   - { text: "ORDER_INTAKE: the Pucho AI Calling Agent (tool-ai-voice-call voiceCall) is asked to call the customer (name, E.164 phone, order id, call id, items, total, language hi-IN, signed callback_webhook); then a calls row Requested is written, the order moves to Calling and one activity row summarises what happened — before the Telegram sends. A failed call ends the run with the order saved as New", covers: [R6, R17] }
   - { text: "CALL_RESULT (custom pipeline): the AI Calling Agent posts order_id + confirmed (boolean) + transcript? + duration? to the signed callback_webhook; confirmed → order Confirmed - Preparing with Confirmed_At, call Confirmed, kitchen group Telegram 'Start preparing'; not confirmed → order Cancelled - Not Confirmed with the reason, call Not Confirmed, owner group Telegram; an activity row either way", covers: [R7, R8, R13, R17] }
+  - { text: "TELEGRAM_ORDER (custom pipeline, tools/build_order_flows.py; docs/telegram-ordering-spec.md): the Telegram bot trigger runs one message per run; a deterministic CODE state machine (no AI) walks the customer through name, phone (Share-phone button), items from the available menu_items, address and confirm, kept in telegram_sessions (one row per Chat_ID); on Confirm the order is written through /api/data with Channel Telegram, Status Confirmed - Preparing, Total_INR = sum of qty x menu price, Telegram_Chat_ID and Channel_Order_Ref TG-<chat_id>-<update> (a retry is a 409 = already placed); then the customer's Telegram confirmation, and the kitchen and owner groups are told — both or none, every send after every write", covers: [R19, R21, R22] }
   - { text: "Stage machine on orders: New → Calling → Confirmed - Preparing → Ready → Delivered; cancel only before Ready; Delivered needs Delivered_By; Cancelled needs Cancel_Reason", covers: [R9, R10, R18] }
 
 not_in_v1:
@@ -409,4 +510,4 @@ not_in_v1:
   - "Telegram error alerts — replaced by the Activity page and the bell (R17); Telegram now carries only the order alerts and the owner's review note"
   - "Messaging the customer on delivery — Telegram cannot reach a phone number; the owner group is asked to request the review instead (Review_Sent Yes = handed to the owner)"
   - "Google Sheet order log — the OS's own database is the order register"
-  - "Menu, inventory, payments, rider tracking, multi-outlet"
+  - "Inventory, payments, rider tracking, multi-outlet (the Menu is in v1 since 1 Dec 2026 — R20, for the Telegram bot)"

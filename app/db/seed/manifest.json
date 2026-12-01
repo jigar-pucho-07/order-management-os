@@ -18,7 +18,8 @@
         "Delivered_By",
         "Review_Sent",
         "Cancel_Reason",
-        "Notes"
+        "Notes",
+        "Telegram_Chat_ID"
       ],
       "types": {
         "Order_ID": "text",
@@ -36,7 +37,8 @@
         "Delivered_By": "text",
         "Review_Sent": "text",
         "Cancel_Reason": "text",
-        "Notes": "text"
+        "Notes": "text",
+        "Telegram_Chat_ID": "text"
       },
       "unique": [
         "Channel",
@@ -142,6 +144,61 @@
       },
       "formats": {
         "WhatsApp": "phone"
+      }
+    },
+    {
+      "name": "menu_items",
+      "columns": [
+        "Item_ID",
+        "Name",
+        "Category",
+        "Price_INR",
+        "Available",
+        "Sort_Order"
+      ],
+      "types": {
+        "Item_ID": "text",
+        "Name": "text",
+        "Category": "text",
+        "Price_INR": "numeric",
+        "Available": "text",
+        "Sort_Order": "numeric"
+      },
+      "unique": [
+        "Name"
+      ]
+    },
+    {
+      "name": "telegram_sessions",
+      "columns": [
+        "Session_ID",
+        "Chat_ID",
+        "Telegram_Name",
+        "Step",
+        "Customer_Name",
+        "Customer_Phone",
+        "Delivery_Address",
+        "Cart",
+        "Updated_At",
+        "Order_ID"
+      ],
+      "types": {
+        "Session_ID": "text",
+        "Chat_ID": "text",
+        "Telegram_Name": "text",
+        "Step": "text",
+        "Customer_Name": "text",
+        "Customer_Phone": "text",
+        "Delivery_Address": "text",
+        "Cart": "text",
+        "Updated_At": "timestamptz",
+        "Order_ID": "text"
+      },
+      "unique": [
+        "Chat_ID"
+      ],
+      "formats": {
+        "Customer_Phone": "phone"
       }
     },
     {

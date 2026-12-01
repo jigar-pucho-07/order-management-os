@@ -3,8 +3,8 @@
   "kit": "v4.9",
   "status": "pass",
   "url": "http://127.0.0.1:3400",
-  "when": "2026-11-30 17:29:29",
-  "passed": 76,
+  "when": "2026-12-01 12:21:55",
+  "passed": 103,
   "failed": 0,
   "not_run": 0,
   "cases": [
@@ -183,6 +183,15 @@
       "entity": "orders",
       "kind": "max_length",
       "case": "Notes: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "orders",
+      "kind": "max_length",
+      "case": "Telegram_Chat_ID: longer than 20000 characters refused",
       "expect": "400",
       "got": 400,
       "result": "PASS",
@@ -617,6 +626,240 @@
       "case": "Active: value outside the list refused",
       "expect": "400",
       "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "positive",
+      "case": "Price_INR: negative (-5) refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "min",
+      "case": "Sort_Order: below min 0 refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "integer",
+      "case": "Sort_Order: non-integer (100.5) refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "required",
+      "case": "Name: spaces only refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "max_length",
+      "case": "Name: longer than 60 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "one_of",
+      "case": "Category: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "number",
+      "case": "Price_INR: letters in a number refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "one_of",
+      "case": "Available: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "number",
+      "case": "Sort_Order: letters in a number refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "unique",
+      "case": "Name: duplicate refused",
+      "expect": "409",
+      "got": 409,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "requires_on",
+      "case": "Yes: insert without `Price_INR` refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "menu_items",
+      "kind": "requires_on",
+      "case": "No: insert without `Price_INR` refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "baseline",
+      "case": "valid row accepted",
+      "expect": "2xx",
+      "got": 201,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "required",
+      "case": "Chat_ID: spaces only refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "max_length",
+      "case": "Chat_ID: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "max_length",
+      "case": "Telegram_Name: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "one_of",
+      "case": "Step: value outside the list refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "max_length",
+      "case": "Customer_Name: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "phone",
+      "case": "Customer_Phone: bad phone refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "max_length",
+      "case": "Customer_Phone: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "max_length",
+      "case": "Delivery_Address: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "max_length",
+      "case": "Cart: longer than 2000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "datetime",
+      "case": "Updated_At: words in a date-time refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "max_length",
+      "case": "Order_ID: longer than 20000 characters refused",
+      "expect": "400",
+      "got": 400,
+      "result": "PASS",
+      "detail": ""
+    },
+    {
+      "entity": "telegram_sessions",
+      "kind": "unique",
+      "case": "Chat_ID: duplicate refused",
+      "expect": "409",
+      "got": 409,
       "result": "PASS",
       "detail": ""
     },

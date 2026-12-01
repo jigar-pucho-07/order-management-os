@@ -1,0 +1,7 @@
+2026-12-01 · Telegram channel + Menu + Telegram chats (os.yaml R19–R22), server PORT=3400
+ui_menu_telegram: 30 passed · 0 failed  (cleanup: 0 TGTEST rows left)
+ui_filters: RESULT: ALL PASSED (29) · ui_pagination: 337 PASS, 0 failure(s) · ui_export: 75 PASS, 0 failed
+ui_dropdown_overlay: 64 passed · 0 failed · ui_whatsapp_field: 60 passed · 0 failed · ui_global_search: 20 passed · 0 failed
+node --test tests/: 106 pass, 0 fail
+validate_inputs: 103/103 passed · 0 failed · 0 not run -> PASS (GATE- rows deleted afterwards)
+ui_check desktop 678/2 · mobile 632/4 · desktop dark 676/2 — only the accepted AV1 'JP' avatar and the 2 mobile tasks › new_task upward dropdowns

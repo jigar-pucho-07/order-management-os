@@ -1,4 +1,4 @@
--- db/schema.sql — GENERATED from os.yaml by pucho-os (2026-11-30). Idempotent: apply, then apply again.
+-- db/schema.sql — GENERATED from os.yaml by pucho-os (2026-12-01). Idempotent: apply, then apply again.
 -- Entity tables are named after os.yaml entities; columns are the declared names in lower case.
 
 -- db/base.sql — the tables every Pucho OS has, whatever os.yaml says: people, sessions, one-time codes, files, jobs, settings, roles,
@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS "orders" (
   "review_sent" text,
   "cancel_reason" text,
   "notes" text,
+  "telegram_chat_id" text,
   _seq bigserial
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "orders_channel_channel_order_ref_uq" ON "orders" ("channel", "channel_order_ref");
@@ -174,6 +175,34 @@ CREATE TABLE IF NOT EXISTS "team" (
 );
 CREATE INDEX IF NOT EXISTS "team_active_idx" ON "team" ("active");
 
+CREATE TABLE IF NOT EXISTS "menu_items" (
+  "item_id" text PRIMARY KEY,
+  "name" text,
+  "category" text,
+  "price_inr" numeric,
+  "available" text,
+  "sort_order" numeric,
+  _seq bigserial
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "menu_items_name_uq" ON "menu_items" ("name");
+CREATE INDEX IF NOT EXISTS "menu_items_available_idx" ON "menu_items" ("available");
+
+CREATE TABLE IF NOT EXISTS "telegram_sessions" (
+  "session_id" text PRIMARY KEY,
+  "chat_id" text,
+  "telegram_name" text,
+  "step" text,
+  "customer_name" text,
+  "customer_phone" text,
+  "delivery_address" text,
+  "cart" text,
+  "updated_at" timestamptz,
+  "order_id" text,
+  _seq bigserial
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "telegram_sessions_chat_id_uq" ON "telegram_sessions" ("chat_id");
+CREATE INDEX IF NOT EXISTS "telegram_sessions_step_idx" ON "telegram_sessions" ("step");
+
 CREATE TABLE IF NOT EXISTS "audit_log" (
   "audit_id" text PRIMARY KEY,
   "at" timestamptz,
@@ -204,12 +233,13 @@ ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "delivered_by" text;
 ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "review_sent" text;
 ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "cancel_reason" text;
 ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "notes" text;
+ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "telegram_chat_id" text;
 ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS _seq bigserial;
 DO $$ DECLARE r record; BEGIN
-  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"orders"'::regclass AND left(conname, 19) = 'orders_channel_v49_' AND conname <> 'orders_channel_v49_66059774' LOOP
+  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"orders"'::regclass AND left(conname, 19) = 'orders_channel_v49_' AND conname <> 'orders_channel_v49_112e2802' LOOP
     EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'orders', r.conname); END LOOP;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"orders"'::regclass AND conname = 'orders_channel_v49_66059774') THEN
-    ALTER TABLE "orders" ADD CONSTRAINT "orders_channel_v49_66059774" CHECK (("channel" IN ('Website', 'Zomato', 'Swiggy') OR "channel" = '')) NOT VALID; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"orders"'::regclass AND conname = 'orders_channel_v49_112e2802') THEN
+    ALTER TABLE "orders" ADD CONSTRAINT "orders_channel_v49_112e2802" CHECK (("channel" IN ('Website', 'Zomato', 'Swiggy', 'Telegram') OR "channel" = '')) NOT VALID; END IF;
 END $$;
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"orders"'::regclass AND left(conname, 21) = 'orders_total_inr_v49_' AND conname <> 'orders_total_inr_v49_9e2703c6' LOOP
@@ -253,10 +283,10 @@ ALTER TABLE "activity" ADD COLUMN IF NOT EXISTS "source" text;
 ALTER TABLE "activity" ADD COLUMN IF NOT EXISTS "level" text;
 ALTER TABLE "activity" ADD COLUMN IF NOT EXISTS _seq bigserial;
 DO $$ DECLARE r record; BEGIN
-  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"activity"'::regclass AND left(conname, 20) = 'activity_source_v49_' AND conname <> 'activity_source_v49_508a2690' LOOP
+  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"activity"'::regclass AND left(conname, 20) = 'activity_source_v49_' AND conname <> 'activity_source_v49_bdd0cd2d' LOOP
     EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'activity', r.conname); END LOOP;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"activity"'::regclass AND conname = 'activity_source_v49_508a2690') THEN
-    ALTER TABLE "activity" ADD CONSTRAINT "activity_source_v49_508a2690" CHECK (("source" IN ('ORDER_INTAKE', 'CALL_RESULT', 'DELIVERY', 'App') OR "source" = '')) NOT VALID; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"activity"'::regclass AND conname = 'activity_source_v49_bdd0cd2d') THEN
+    ALTER TABLE "activity" ADD CONSTRAINT "activity_source_v49_bdd0cd2d" CHECK (("source" IN ('ORDER_INTAKE', 'CALL_RESULT', 'DELIVERY', 'TELEGRAM_ORDER', 'App') OR "source" = '')) NOT VALID; END IF;
 END $$;
 ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "created_at" timestamptz;
 ALTER TABLE "tasks" ADD COLUMN IF NOT EXISTS "title" text;
@@ -290,6 +320,52 @@ DO $$ DECLARE r record; BEGIN
     EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'team', r.conname); END LOOP;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"team"'::regclass AND conname = 'team_order_alerts_v49_ecccabcd') THEN
     ALTER TABLE "team" ADD CONSTRAINT "team_order_alerts_v49_ecccabcd" CHECK (("order_alerts" IN ('Yes', 'No') OR "order_alerts" = '')) NOT VALID; END IF;
+END $$;
+ALTER TABLE "menu_items" ADD COLUMN IF NOT EXISTS "name" text;
+ALTER TABLE "menu_items" ADD COLUMN IF NOT EXISTS "category" text;
+ALTER TABLE "menu_items" ADD COLUMN IF NOT EXISTS "price_inr" numeric;
+ALTER TABLE "menu_items" ADD COLUMN IF NOT EXISTS "available" text;
+ALTER TABLE "menu_items" ADD COLUMN IF NOT EXISTS "sort_order" numeric;
+ALTER TABLE "menu_items" ADD COLUMN IF NOT EXISTS _seq bigserial;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND left(conname, 24) = 'menu_items_category_v49_' AND conname <> 'menu_items_category_v49_8fa50a0b' LOOP
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'menu_items', r.conname); END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND conname = 'menu_items_category_v49_8fa50a0b') THEN
+    ALTER TABLE "menu_items" ADD CONSTRAINT "menu_items_category_v49_8fa50a0b" CHECK (("category" IN ('Mains', 'Breads', 'Rice', 'Starters', 'Sides', 'Desserts', 'Drinks') OR "category" = '')) NOT VALID; END IF;
+END $$;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND left(conname, 25) = 'menu_items_price_inr_v49_' AND conname <> 'menu_items_price_inr_v49_7f81c374' LOOP
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'menu_items', r.conname); END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND conname = 'menu_items_price_inr_v49_7f81c374') THEN
+    ALTER TABLE "menu_items" ADD CONSTRAINT "menu_items_price_inr_v49_7f81c374" CHECK ("price_inr" > 0) NOT VALID; END IF;
+END $$;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND left(conname, 25) = 'menu_items_available_v49_' AND conname <> 'menu_items_available_v49_0a4b8ca8' LOOP
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'menu_items', r.conname); END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND conname = 'menu_items_available_v49_0a4b8ca8') THEN
+    ALTER TABLE "menu_items" ADD CONSTRAINT "menu_items_available_v49_0a4b8ca8" CHECK (("available" IN ('Yes', 'No') OR "available" = '')) NOT VALID; END IF;
+END $$;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND left(conname, 26) = 'menu_items_sort_order_v49_' AND conname <> 'menu_items_sort_order_v49_5c4913bc' LOOP
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'menu_items', r.conname); END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"menu_items"'::regclass AND conname = 'menu_items_sort_order_v49_5c4913bc') THEN
+    ALTER TABLE "menu_items" ADD CONSTRAINT "menu_items_sort_order_v49_5c4913bc" CHECK ("sort_order" >= 0) NOT VALID; END IF;
+END $$;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "chat_id" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "telegram_name" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "step" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "customer_name" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "customer_phone" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "delivery_address" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "cart" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "updated_at" timestamptz;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS "order_id" text;
+ALTER TABLE "telegram_sessions" ADD COLUMN IF NOT EXISTS _seq bigserial;
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = '"telegram_sessions"'::regclass AND left(conname, 27) = 'telegram_sessions_step_v49_' AND conname <> 'telegram_sessions_step_v49_464c97a0' LOOP
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'telegram_sessions', r.conname); END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"telegram_sessions"'::regclass AND conname = 'telegram_sessions_step_v49_464c97a0') THEN
+    ALTER TABLE "telegram_sessions" ADD CONSTRAINT "telegram_sessions_step_v49_464c97a0" CHECK (("step" IN ('name', 'phone', 'items', 'address', 'confirm', 'done') OR "step" = '')) NOT VALID; END IF;
 END $$;
 ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "at" timestamptz;
 ALTER TABLE "audit_log" ADD COLUMN IF NOT EXISTS "who" text;

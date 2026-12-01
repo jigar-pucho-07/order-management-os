@@ -56,6 +56,15 @@ export const NAV = [
     "group": "Service"
   },
   {
+    "id": "menu",
+    "portal": "admin",
+    "path": "/menu",
+    "label": "Menu",
+    "icon": "UtensilsCrossed",
+    "desc": "What the Telegram bot offers — item, category, price and whether it is available",
+    "group": "Service"
+  },
+  {
     "id": "tasks",
     "portal": "admin",
     "path": "/tasks",
@@ -71,6 +80,15 @@ export const NAV = [
     "label": "Team & alerts",
     "icon": "UserCog",
     "desc": "Who works the outlet and who gets order alerts on WhatsApp",
+    "group": "Team"
+  },
+  {
+    "id": "telegram",
+    "portal": "admin",
+    "path": "/telegram",
+    "label": "Telegram chats",
+    "icon": "MessageCircle",
+    "desc": "Every customer conversation with the Telegram bot — current step, customer and last order",
     "group": "Team"
   },
   {

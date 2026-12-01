@@ -35,3 +35,29 @@ project is re-scaffolded — re-scaffolding before that (`--overwrite-drift`) wo
 | Global search | app/src/components/HeaderTools.jsx, app/src/module/blocks/TableBlock.jsx (`?open=<id>`, `?q=`), app/src/app/[[...path]]/page.tsx (server loads a search source only when its page is open to the person), app/src/config/os.config.js (HEADER.search mirrors os.yaml) | owner: search every module on real data, ranked, no cap, open the record. New os.yaml search keys used: `where`, `distinct`, `date`. Test: `tests/ui_global_search.spec.py` 20/0 (Owner + Kitchen scope). |
 
 Note — `ui_check` AV1 (avatar initials) fails because the owner renamed the demo Owner account to "jigar pucho" in Profile & settings (owner chose to keep it); the check assumes seeded persona names.
+
+## Round 3 — Telegram channel, Menu module, Telegram chats (1 Dec 2026, `docs/telegram-ordering-spec.md`)
+**Method (the scaffold refuses because of the drift above; `--overwrite-drift` would revert Rounds 1–2):** os.yaml edited (R19–R22;
+`orders.Channel` + Telegram, new column `Telegram_Chat_ID`; `activity.Source` + TELEGRAM_ORDER so the flow can log; entities
+`menu_items` (13 examples) and `telegram_sessions` (2 examples, `requires_on` every Step → Chat_ID); pages Menu (Service, Owner, Add item /
+Edit item direct) and Telegram chats (Team, Owner, `read_only`); header search source Menu; `rules_in_code` TELEGRAM_ORDER covers R19, R21,
+R22; `not_in_v1` no longer lists Menu). Then `git worktree add C:/pucho/tg-scaffold HEAD`, os.yaml copied in, `scaffold_os.py os.yaml .
+--overwrite-drift` THERE, every changed file compared with the repo (`git diff --stat HEAD` + the scaffold's `docs/drift/` list of
+hand-edited files), worktree removed (`git worktree remove --force`).
+
+| how | files |
+|---|---|
+| ported as generated (not hand-edited) | app/db/schema.sql, app/db/roles.sql, app/db/seed/manifest.json, **new** app/db/seed/menu_items.csv, telegram_sessions.csv, app/src/config/pages.js, nav.js, access.js, docs/.generated.json, .last-scaffold.os.yaml, .pucho-os.json, 00-decisions.md, 01-prd.md, 02-trd.md, 03-app-flow.md, 05-schema.md, SOP.md, documents.json, estimate.{csv,json,md}, traceability.md, wiring-map.md, both PDFs, **new** docs/migrations/2026-12-01.md |
+| hand-merged | app/src/config/os.config.js — taken from the scaffold (it differed from the repo only by the new ENTITIES / HEADER entries; the repo's HEADER search mirror is in os.yaml now), then three `field_rules` the yaml cannot declare: `menu_items.Name.max_length 60`, `telegram_sessions.Cart.max_length 2000`, `telegram_sessions.Chat_ID.required`. README.md — regenerated in the repo with `docs_readme.py` (the worktree's copy read the template's package.json, next 16.4.3) |
+| kept (repo version) | every file in the tables above (components/*, module/*, layouts/*, index.css, ux.css, popup.js, validate.ts, Fields.jsx, db.mjs, page.tsx, next.config.js, package*.json, …) and the seed CSVs of the existing entities (the scaffold only rebased their dates by +1 day) |
+| unchanged by the scaffold | tests/test_os.py, workflows/*/contract.md, i18n.js, roles.js, rls.sql |
+
+Dev database: `npm run db:migrate` ×2 (adds both tables, `orders.telegram_chat_id`, Channel CHECK `orders_channel_v49_112e2802` incl.
+Telegram, the activity Source CHECK); only the two new tables seeded, through `node scripts/db.mjs seed-sql <file> --as-login` (the
+canonical validator; `pucho_seed` is not granted to the dev login) — 13 menu items, 2 sessions. Test: `tests/ui_menu_telegram.spec.py`.
+
+**Requests (kit gaps found):** 7. a field-level `max_length:` and `required:` in os.yaml `fields:` (today only inferred from forms; set
+by hand in os.config here). 8. `required` refuses only blanks / emptying on an edit — an insert that omits the column passes; here
+`requires_on` on every status value stands in. 9. Toolbar filter options come from the loaded rows — a declared `one_of` value with no
+rows yet (Telegram before the first Telegram order) is not offered; consider offering `one_of` values. 10. The scaffold should be able to
+regenerate config / db / docs only (`--only data,config,docs`) so a drifted kernel does not block an os.yaml change.

@@ -6,7 +6,7 @@ END $$;
 GRANT USAGE ON SCHEMA public TO app, studio_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app;
-GRANT SELECT ON "orders" ,"calls" ,"activity" ,"tasks" ,"team" ,"audit_log" TO studio_reader;
+GRANT SELECT ON "orders" ,"calls" ,"activity" ,"tasks" ,"team" ,"menu_items" ,"telegram_sessions" ,"audit_log" TO studio_reader;
 -- studio_reader deliberately has NO grant on users, sessions, otp_codes, files, jobs, signin_attempts.
 -- To use them: CREATE USER <app_login> WITH PASSWORD '…' IN ROLE app;  CREATE USER <studio_login> WITH PASSWORD '…' IN ROLE studio_reader;
 
@@ -29,7 +29,7 @@ DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') 
 REVOKE ALL ON "orders" FROM pucho_seed;
 END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
 DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
-GRANT SELECT ("order_id", "placed_at", "channel", "channel_order_ref", "customer_name", "customer_phone", "items_summary", "total_inr", "delivery_address", "status", "confirmed_at", "delivered_at", "delivered_by", "review_sent", "cancel_reason", "notes", "_seq"), INSERT ("order_id", "placed_at", "channel", "channel_order_ref", "customer_name", "customer_phone", "items_summary", "total_inr", "delivery_address", "status", "confirmed_at", "delivered_at", "delivered_by", "review_sent", "cancel_reason", "notes", "_seq"), UPDATE ("order_id", "placed_at", "channel", "channel_order_ref", "customer_name", "customer_phone", "items_summary", "total_inr", "delivery_address", "status", "confirmed_at", "delivered_at", "delivered_by", "review_sent", "cancel_reason", "notes", "_seq"), DELETE ON "orders" TO pucho_seed;
+GRANT SELECT ("order_id", "placed_at", "channel", "channel_order_ref", "customer_name", "customer_phone", "items_summary", "total_inr", "delivery_address", "status", "confirmed_at", "delivered_at", "delivered_by", "review_sent", "cancel_reason", "notes", "telegram_chat_id", "_seq"), INSERT ("order_id", "placed_at", "channel", "channel_order_ref", "customer_name", "customer_phone", "items_summary", "total_inr", "delivery_address", "status", "confirmed_at", "delivered_at", "delivered_by", "review_sent", "cancel_reason", "notes", "telegram_chat_id", "_seq"), UPDATE ("order_id", "placed_at", "channel", "channel_order_ref", "customer_name", "customer_phone", "items_summary", "total_inr", "delivery_address", "status", "confirmed_at", "delivered_at", "delivered_by", "review_sent", "cancel_reason", "notes", "telegram_chat_id", "_seq"), DELETE ON "orders" TO pucho_seed;
 END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
 DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
 GRANT USAGE, SELECT, UPDATE ON SEQUENCE "orders__seq_seq" TO pucho_seed;
@@ -69,6 +69,24 @@ GRANT SELECT ("member_id", "name", "role", "whatsapp", "order_alerts", "active",
 END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
 DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
 GRANT USAGE, SELECT, UPDATE ON SEQUENCE "team__seq_seq" TO pucho_seed;
+END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
+DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
+REVOKE ALL ON "menu_items" FROM pucho_seed;
+END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
+DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
+GRANT SELECT ("item_id", "name", "category", "price_inr", "available", "sort_order", "_seq"), INSERT ("item_id", "name", "category", "price_inr", "available", "sort_order", "_seq"), UPDATE ("item_id", "name", "category", "price_inr", "available", "sort_order", "_seq"), DELETE ON "menu_items" TO pucho_seed;
+END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
+DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
+GRANT USAGE, SELECT, UPDATE ON SEQUENCE "menu_items__seq_seq" TO pucho_seed;
+END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
+DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
+REVOKE ALL ON "telegram_sessions" FROM pucho_seed;
+END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
+DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
+GRANT SELECT ("session_id", "chat_id", "telegram_name", "step", "customer_name", "customer_phone", "delivery_address", "cart", "updated_at", "order_id", "_seq"), INSERT ("session_id", "chat_id", "telegram_name", "step", "customer_name", "customer_phone", "delivery_address", "cart", "updated_at", "order_id", "_seq"), UPDATE ("session_id", "chat_id", "telegram_name", "step", "customer_name", "customer_phone", "delivery_address", "cart", "updated_at", "order_id", "_seq"), DELETE ON "telegram_sessions" TO pucho_seed;
+END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
+DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
+GRANT USAGE, SELECT, UPDATE ON SEQUENCE "telegram_sessions__seq_seq" TO pucho_seed;
 END IF; EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'pucho_seed: % — skipped; seed loads may answer 503 (docs/SOP.md § 12)', SQLERRM; END $seed$;
 DO $seed$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pucho_seed') THEN
 REVOKE ALL ON users FROM pucho_seed;

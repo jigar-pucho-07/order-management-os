@@ -1,0 +1,14 @@
+Item_ID,Name,Category,Price_INR,Available,Sort_Order
+ITEM-2026-0001,Paneer Butter Masala,Mains,280,Yes,1
+ITEM-2026-0002,Chicken Biryani,Rice,299,Yes,2
+ITEM-2026-0003,Veg Thali,Mains,249,Yes,3
+ITEM-2026-0004,Dal Khichdi,Mains,160,Yes,4
+ITEM-2026-0005,Paneer Tikka,Starters,240,Yes,5
+ITEM-2026-0006,Chicken Tikka Roll,Starters,170,Yes,6
+ITEM-2026-0007,Butter Naan,Breads,45,Yes,7
+ITEM-2026-0008,Tandoori Roti,Breads,25,Yes,8
+ITEM-2026-0009,Jeera Rice,Rice,140,Yes,9
+ITEM-2026-0010,Raita,Sides,60,Yes,10
+ITEM-2026-0011,Papad,Sides,20,Yes,11
+ITEM-2026-0012,Gulab Jamun,Desserts,50,Yes,12
+ITEM-2026-0013,Masala Chaas,Drinks,40,Yes,13

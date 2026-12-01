@@ -903,6 +903,184 @@ export const PAGES = [
     "portal": "admin"
   },
   {
+    "id": "menu",
+    "group": "Service",
+    "route": "/menu",
+    "label": "Menu",
+    "icon": "UtensilsCrossed",
+    "desc": "What the Telegram bot offers — item, category, price and whether it is available",
+    "entity": "menu_items",
+    "covers": [
+      "R20"
+    ],
+    "blocks": [
+      {
+        "type": "table",
+        "columns": [
+          {
+            "key": "Name",
+            "type": "text",
+            "sub": "Item_ID",
+            "grow": true
+          },
+          {
+            "key": "Category",
+            "type": "tag"
+          },
+          {
+            "key": "Price_INR",
+            "header": "Price",
+            "type": "money"
+          },
+          {
+            "key": "Available",
+            "type": "badge"
+          },
+          {
+            "key": "Sort_Order",
+            "header": "Order",
+            "type": "number"
+          }
+        ],
+        "search": [
+          "Name"
+        ],
+        "filters": [
+          "Category",
+          "Available"
+        ],
+        "actions": {
+          "header": [
+            "add_item"
+          ],
+          "row": [
+            "edit_item"
+          ]
+        },
+        "empty": {
+          "title": "No menu items",
+          "reason": "Add the dishes the Telegram bot should offer.",
+          "action": "add_item"
+        },
+        "id": "menu-table"
+      }
+    ],
+    "modals": [
+      {
+        "id": "add_item",
+        "kind": "create",
+        "title": "Add item",
+        "direct": "insert",
+        "covers": [
+          "R20"
+        ],
+        "primary": true,
+        "submit": "Add item",
+        "success": "Menu item added",
+        "fields": [
+          {
+            "key": "Name",
+            "label": "Name",
+            "type": "text",
+            "required": true,
+            "placeholder": "e.g. Paneer Butter Masala"
+          },
+          {
+            "key": "Category",
+            "label": "Category",
+            "type": "select",
+            "options": [
+              "Mains",
+              "Breads",
+              "Rice",
+              "Starters",
+              "Sides",
+              "Desserts",
+              "Drinks"
+            ],
+            "required": true
+          },
+          {
+            "key": "Price_INR",
+            "label": "Price (₹)",
+            "type": "number",
+            "required": true
+          },
+          {
+            "key": "Available",
+            "label": "Available",
+            "type": "select",
+            "options": [
+              "Yes",
+              "No"
+            ],
+            "default": "Yes",
+            "required": true
+          },
+          {
+            "key": "Sort_Order",
+            "label": "Sort order",
+            "type": "number"
+          }
+        ]
+      },
+      {
+        "id": "edit_item",
+        "kind": "edit",
+        "title": "Edit item",
+        "direct": "patch",
+        "covers": [
+          "R20"
+        ],
+        "summary": [
+          "Name"
+        ],
+        "fields": [
+          {
+            "key": "Name",
+            "label": "Name",
+            "type": "text",
+            "required": true
+          },
+          {
+            "key": "Category",
+            "label": "Category",
+            "type": "select",
+            "options": [
+              "Mains",
+              "Breads",
+              "Rice",
+              "Starters",
+              "Sides",
+              "Desserts",
+              "Drinks"
+            ]
+          },
+          {
+            "key": "Price_INR",
+            "label": "Price (₹)",
+            "type": "number"
+          },
+          {
+            "key": "Available",
+            "label": "Available",
+            "type": "select",
+            "options": [
+              "Yes",
+              "No"
+            ]
+          },
+          {
+            "key": "Sort_Order",
+            "label": "Sort order",
+            "type": "number"
+          }
+        ]
+      }
+    ],
+    "portal": "admin"
+  },
+  {
     "id": "tasks",
     "group": "Team",
     "route": "/tasks",
@@ -1282,6 +1460,92 @@ export const PAGES = [
             ]
           }
         ]
+      }
+    ],
+    "portal": "admin"
+  },
+  {
+    "id": "telegram",
+    "group": "Team",
+    "route": "/telegram",
+    "label": "Telegram chats",
+    "icon": "MessageCircle",
+    "desc": "Every customer conversation with the Telegram bot — current step, customer and last order",
+    "entity": "telegram_sessions",
+    "covers": [
+      "R19"
+    ],
+    "read_only": "Telegram chats are written by the TELEGRAM_ORDER flow as customers talk to the bot; nobody edits a conversation.",
+    "blocks": [
+      {
+        "type": "table",
+        "segments": {
+          "column": "Step"
+        },
+        "columns": [
+          {
+            "key": "Customer_Name",
+            "header": "Customer",
+            "type": "text",
+            "sub": "Customer_Phone"
+          },
+          {
+            "key": "Telegram_Name",
+            "header": "Telegram name",
+            "type": "text"
+          },
+          {
+            "key": "Step",
+            "type": "badge"
+          },
+          {
+            "key": "Order_ID",
+            "header": "Last order",
+            "type": "text"
+          },
+          {
+            "key": "Updated_At",
+            "header": "Updated",
+            "type": "date",
+            "time": true
+          }
+        ],
+        "search": [
+          "Customer_Name",
+          "Customer_Phone",
+          "Telegram_Name",
+          "Chat_ID",
+          "Order_ID"
+        ],
+        "drawer": {
+          "title_column": "Customer_Name",
+          "sections": [
+            {
+              "type": "fields",
+              "columns": [
+                "Chat_ID",
+                "Telegram_Name",
+                "Step",
+                "Customer_Phone",
+                "Delivery_Address",
+                "Order_ID",
+                "Updated_At"
+              ],
+              "hide_empty": true
+            },
+            {
+              "type": "callout",
+              "column": "Cart",
+              "title": "Cart",
+              "tone": "neutral"
+            }
+          ]
+        },
+        "empty": {
+          "title": "No Telegram chats yet",
+          "reason": "A chat appears here as soon as a customer messages the restaurant's Telegram bot."
+        },
+        "id": "telegram-table"
       }
     ],
     "portal": "admin"

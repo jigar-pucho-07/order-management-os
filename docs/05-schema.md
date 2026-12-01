@@ -20,6 +20,7 @@ PostgreSQL, one table per entity (`app/db/schema.sql`, idempotent — apply, the
 | Review_Sent | text |
 | Cancel_Reason | text |
 | Notes | text |
+| Telegram_Chat_ID | text |
 
 id: Order_ID (ORD-…) · status: Status ['New', 'Calling', 'Confirmed - Preparing', 'Ready', 'Delivered', 'Cancelled - Not Confirmed']
 
@@ -78,6 +79,34 @@ id: Task_ID (TSK-…) · status: Status ['To Do', 'In Progress', 'Done']
 | Active | text |
 
 id: Member_ID (TM-…) · status: Active ['Yes', 'No']
+
+## menu_items
+| column | type |
+|---|---|
+| Item_ID | text |
+| Name | text |
+| Category | text |
+| Price_INR | numeric |
+| Available | text |
+| Sort_Order | numeric |
+
+id: Item_ID (ITEM-…) · status: Available ['Yes', 'No']
+
+## telegram_sessions
+| column | type |
+|---|---|
+| Session_ID | text |
+| Chat_ID | text |
+| Telegram_Name | text |
+| Step | text |
+| Customer_Name | text |
+| Customer_Phone | text |
+| Delivery_Address | text |
+| Cart | text |
+| Updated_At | timestamptz |
+| Order_ID | text |
+
+id: Session_ID (TGS-…) · status: Step ['name', 'phone', 'items', 'address', 'confirm', 'done']
 
 ## audit_log
 | column | type |

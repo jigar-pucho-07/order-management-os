@@ -1,5 +1,5 @@
 # Wiring map · Pucho Order OS
-_Generated 2026-11-30._
+_Generated 2026-12-01._
 
 ## Screen → flow.action
 - Overview `/` → direct patch (Confirm order by hand)
@@ -8,8 +8,10 @@ _Generated 2026-11-30._
 - Delivery `/delivery` → `DELIVERY.deliver` (Mark delivered)
 - Confirmation calls `/calls` → no workflow
 - Customers `/customers` → no workflow
+- Menu `/menu` → direct insert (Add item), direct patch (Edit item)
 - Tasks `/tasks` → direct insert (New task), direct patch (Edit task)
 - Team & alerts `/team` → direct insert (Add team member), direct patch (Edit team member)
+- Telegram chats `/telegram` → no workflow
 - Activity `/activity` → no workflow
 - Settings `/settings` → no workflow
 - Users & roles `/users` → no workflow
